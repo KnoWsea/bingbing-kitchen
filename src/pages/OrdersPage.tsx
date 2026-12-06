@@ -7,8 +7,8 @@ import {
   Flame,
   RefreshCw,
   RotateCcw,
-  Utensils,
 } from 'lucide-react';
+import { PetMascot, type KitchenPetVariant } from '../components/PetMascot';
 import { buildOrderWechatText, formatOrderTime } from '../engine/notifyService';
 import { useKitchen } from '../store/useKitchenStore';
 import type { KitchenOrder, OrderStatus } from '../types';
@@ -19,12 +19,22 @@ interface OrdersPageProps {
 
 const STATUS_META: Record<
   OrderStatus,
-  { label: string; badgeClass: string; icon: React.ReactNode; next?: OrderStatus; nextLabel?: string }
+  {
+    label: string;
+    badgeClass: string;
+    icon: React.ReactNode;
+    pet: KitchenPetVariant;
+    petLine: string;
+    next?: OrderStatus;
+    nextLabel?: string;
+  }
 > = {
   pending: {
     label: '等大厨接单',
     badgeClass: 'bg-[#FFF5E4] text-[#B5650D] border border-[#F5DFBA]',
     icon: <Clock className="h-3.5 w-3.5" />,
+    pet: 'jiuyue',
+    petLine: '九月大爷已举好叉子坐等接单…',
     next: 'accepted',
     nextLabel: '大厨接单',
   },
@@ -32,6 +42,8 @@ const STATUS_META: Record<
     label: '饼饼已接单',
     badgeClass: 'bg-[#EEF5FF] text-[#2F6FD0] border border-[#C6DDFC]',
     icon: <ChefHat className="h-3.5 w-3.5" />,
+    pet: 'gaogao',
+    petLine: '搞搞副厨戴好厨师帽，准备洗菜备料啦！',
     next: 'cooking',
     nextLabel: '开始做菜',
   },
@@ -39,6 +51,8 @@ const STATUS_META: Record<
     label: '后厨热炒中',
     badgeClass: 'bg-[#FFF0ED] text-[#C43E3A] border border-[#F8C6BF]',
     icon: <Flame className="h-3.5 w-3.5" />,
+    pet: 'gaogao',
+    petLine: '锅气飘香！搞搞在一旁开心递勺子～',
     next: 'ready',
     nextLabel: '上菜开饭',
   },
@@ -46,6 +60,8 @@ const STATUS_META: Record<
     label: '开饭啦！',
     badgeClass: 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]',
     icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+    pet: 'celebrate',
+    petLine: '开饭啦！搞搞和九月宣布准时干饭！',
   },
 };
 
@@ -114,13 +130,11 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
       </header>
 
       {orders.length === 0 ? (
-        <div className="bistro-card p-10 text-center space-y-3">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF5E4] text-[#E8922D]">
-            <Utensils className="h-7 w-7" />
-          </div>
-          <div className="text-sm font-extrabold text-[#3D261C]">还没有点单记录</div>
+        <div className="bistro-card p-8 text-center space-y-3">
+          <PetMascot variant="jiuyue" className="mx-auto h-28 w-28" />
+          <div className="text-sm font-extrabold text-[#3D261C]">九月拿好叉子坐等干饭啦</div>
           <p className="text-xs font-semibold text-[#8C705F]">
-            去菜单里挑几道想吃的，或者用「今天吃啥」摇一摇吧
+            还没有点单记录，去菜单里挑几道想吃的，或者让搞搞摇一摇「今天吃啥」吧
           </p>
           <button
             type="button"
@@ -158,6 +172,14 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
                   >
                     {meta.icon}
                     {meta.label}
+                  </span>
+                </div>
+
+                {/* 搞搞 & 九月 萌宠状态播报条 */}
+                <div className="flex items-center gap-2.5 rounded-2xl bg-[#FFF9F1] border border-[#F2E3D3] px-3 py-2">
+                  <PetMascot variant={meta.pet} className="h-11 w-auto shrink-0" />
+                  <span className="text-xs font-bold text-[#6F5546] leading-snug">
+                    {meta.petLine}
                   </span>
                 </div>
 

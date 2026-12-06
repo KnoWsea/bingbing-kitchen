@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { DISH_CATEGORIES, FLAVOR_TAGS, MEAL_TIME_PRESETS } from '../data/menu';
+import { PetMascot } from '../components/PetMascot';
 import { buildOrderWechatText } from '../engine/notifyService';
 import { useKitchen } from '../store/useKitchenStore';
 import type { Dish, DishCategory, KitchenOrder, PushResult } from '../types';
@@ -201,11 +202,9 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
       <header className="gingham-strip border-b border-[var(--border-soft)] px-4 md:px-6 pt-4 pb-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <img
-              src="./favicon.svg"
-              alt="饼饼小厨房"
-              className="h-12 w-12 rounded-2xl border-2 border-white shadow-sm shrink-0 bg-white"
-            />
+            <div className="flex h-14 w-16 items-center justify-center rounded-2xl border-2 border-white bg-[#FFFDF8]/95 px-1 shadow-sm shrink-0">
+              <PetMascot variant="duo" className="h-12 w-auto" />
+            </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-extrabold text-[#3D261C] tracking-tight truncate">
@@ -216,7 +215,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
                 </span>
               </div>
               <p className="text-xs font-bold text-[#7D6354] mt-0.5 truncate">
-                {dishes.length} 道拿手私房菜 · 现点现做暖胃开饭
+                {dishes.length} 道拿手私房菜 · 搞搞帮厨 &amp; 九月试吃
               </p>
             </div>
           </div>
@@ -285,10 +284,11 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
       {/* 菜品网格 */}
       <section className="px-3.5 md:px-6 pt-4">
         {filteredDishes.length === 0 ? (
-          <div className="bistro-card p-10 text-center space-y-2">
-            <div className="text-sm font-extrabold text-[#3D261C]">没找到这道菜</div>
+          <div className="bistro-card p-8 text-center space-y-2.5">
+            <PetMascot variant="jiuyue" className="mx-auto h-24 w-24" />
+            <div className="text-sm font-extrabold text-[#3D261C]">九月找了一圈，没发现这道菜</div>
             <p className="text-xs font-semibold text-[#8C705F]">
-              可以在「后厨」里把想吃的新菜加进菜单哦
+              可以在「后厨」里让搞搞把想吃的新菜加进菜单哦
             </p>
           </div>
         ) : (
@@ -510,15 +510,23 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
             className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] bg-[#FFF9F1] p-5 space-y-4 shadow-2xl animate-pop-up max-h-[88vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-[#E8922D]" />
-                <h3 className="text-lg font-extrabold text-[#3D261C]">今天吃啥 · 智能配菜</h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <PetMascot variant="duo" className="h-12 w-auto shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 text-[#E8922D] shrink-0" />
+                    <h3 className="text-base font-extrabold text-[#3D261C] truncate">今天吃啥 · 智能配菜</h3>
+                  </div>
+                  <p className="text-[11px] font-bold text-[#8C705F]">
+                    搞搞和九月替你挑好今日菜单啦
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowRandomModal(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#7D6354] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#7D6354] cursor-pointer shrink-0"
                 aria-label="关闭"
               >
                 <X className="h-4 w-4" />
@@ -767,12 +775,16 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-1.5">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E8F9F0] text-[#2E9E6B]">
-                <CheckCircle2 className="h-7 w-7" />
+              <PetMascot variant="celebrate" className="mx-auto h-24 w-auto" />
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F9F0] px-3 py-0.5 text-xs font-extrabold text-[#217D53]">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                下单成功啦！
               </div>
-              <h3 className="text-lg font-extrabold text-[#3D261C]">下单成功啦！</h3>
               <p className="text-xs font-semibold text-[#7D6354]">
                 {receipt.order.dinerName} 点了 {receipt.order.items.length} 道菜 · {receipt.order.mealTime}
+              </p>
+              <p className="text-[11px] font-bold text-[#9A7F6E]">
+                搞搞和九月已经催饼饼大厨去系围裙啦～
               </p>
             </div>
 

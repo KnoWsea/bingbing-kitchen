@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChefHat, ClipboardList, Settings, UtensilsCrossed } from 'lucide-react';
+import { PetMascot } from './PetMascot';
 
 export type KitchenTab = 'menu' | 'orders' | 'kitchen' | 'settings';
 
@@ -63,10 +64,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, pendi
       >
         <div className="space-y-5">
           <div className="flex items-center gap-2.5 px-1 pt-1">
-            <img src="./favicon.svg" alt="饼饼小厨房" className="h-11 w-11 rounded-2xl shrink-0" />
+            <div className="flex h-12 w-14 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+              <PetMascot variant="duo" className="h-10 w-auto" />
+            </div>
             <div className="min-w-0">
               <div className="text-base font-extrabold text-[#3D261C] truncate">饼饼小厨房</div>
-              <div className="text-[11px] font-bold text-[#9A7F6E]">私房手绘点菜本</div>
+              <div className="text-[11px] font-bold text-[#9A7F6E]">搞搞 &amp; 九月营业中</div>
             </div>
           </div>
 

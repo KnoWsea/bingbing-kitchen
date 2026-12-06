@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ChefHat, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { PetMascot } from '../components/PetMascot';
 import { DISH_CATEGORIES } from '../data/menu';
 import { useKitchen } from '../store/useKitchenStore';
 import type { DishCategory } from '../types';
@@ -47,13 +48,13 @@ export const KitchenManagePage: React.FC = () => {
     <div className="mx-auto max-w-md md:max-w-3xl lg:max-w-4xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-10 space-y-4">
       <header className="bistro-card p-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFF0ED] text-[#D9534F]">
-            <ChefHat className="h-6 w-6" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF5E4] border border-[#F2DFC5] p-1 shrink-0">
+            <PetMascot variant="gaogao" className="h-11 w-11" />
           </div>
           <div>
             <h1 className="text-lg font-extrabold text-[#3D261C]">大厨后厨管理</h1>
             <p className="text-xs font-bold text-[#7D6354] mt-0.5">
-              上架新品或标记缺食材（实时同步给点菜端）
+              搞搞副厨值班中 · 上架新品或标记缺食材
             </p>
           </div>
         </div>
