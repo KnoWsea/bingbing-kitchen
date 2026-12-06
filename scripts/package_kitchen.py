@@ -94,13 +94,16 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
     ota_mb = os.path.getsize(ota_path) / (1024.0 * 1024.0)
     print(f"[OK] 已生成 OTA 热更新包: {ota_path} ({ota_mb:.2f} MB)")
 
-    # 3. 同步 Android APK 到 docs/releases/
+    # 3. 同步 Android APK 到 docs/releases/（仅在未显式指定旧版 APK 或目标文件尚不存在时复制）
     apk_name = f"bingbing-kitchen-v{apk_ver}.apk"
     apk_dst = os.path.join(DOCS_RELEASES_DIR, apk_name)
-    if os.path.isfile(APK_DEBUG_PATH):
+    if os.path.isfile(APK_DEBUG_PATH) and (apk_ver == version or not os.path.isfile(apk_dst)):
         shutil.copy2(APK_DEBUG_PATH, apk_dst)
         apk_mb = os.path.getsize(apk_dst) / (1024.0 * 1024.0)
         print(f"[OK] 已同步 Android APK: {apk_dst} ({apk_mb:.2f} MB)")
+    elif os.path.isfile(apk_dst):
+        apk_mb = os.path.getsize(apk_dst) / (1024.0 * 1024.0)
+        print(f"[OK] 保留已发布 Android APK: {apk_dst} ({apk_mb:.2f} MB)")
 
     # 4. 写入双端安装引导页 docs/index.html（保留 #setup= 邀请链接透传）
     landing_html = f"""<!doctype html>
@@ -249,9 +252,13 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         f.write(landing_html)
 
     # 5. 写入 docs/version.json
+    ver_parts = [int(p) for p in re.findall(r"\d+", version)[:3]]
+    while len(ver_parts) < 3:
+        ver_parts.append(0)
+    ver_code = ver_parts[0] * 100 + ver_parts[1] * 10 + ver_parts[2]
     manifest = {
         "appVersion": version,
-        "versionCode": 111,
+        "versionCode": ver_code,
         "bundleVersion": version,
         "bundleUrl": f"ota/{ota_name}",
         "bundleUrls": [
@@ -282,4 +289,6 @@ if __name__ == "__main__":
     if mode in ("covers", "all"):
         optimize_dish_covers()
     if mode in ("docs", "all"):
-        sync_docs(sys.argv[2] if len(sys.argv) > 2 else "1.1.1")
+        ver = sys.argv[2] if len(sys.argv) > 2 else "1.2.0"
+        apk_ver = sys.argv[3] if len(sys.argv) > 3 else None
+        sync_docs(ver, apk_ver)

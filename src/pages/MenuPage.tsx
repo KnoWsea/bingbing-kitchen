@@ -512,7 +512,11 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <PetMascot variant="duo" className="h-12 w-auto shrink-0" />
+                <PetMascot
+                  variant="duo"
+                  seed={pickedCombo.map((d) => d.id).join(',')}
+                  className="h-12 w-auto shrink-0"
+                />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <Sparkles className="h-4 w-4 text-[#E8922D] shrink-0" />

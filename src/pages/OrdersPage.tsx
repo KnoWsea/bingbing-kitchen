@@ -177,7 +177,11 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
 
                 {/* 搞搞 & 九月 萌宠状态播报条 */}
                 <div className="flex items-center gap-2.5 rounded-2xl bg-[#FFF9F1] border border-[#F2E3D3] px-3 py-2">
-                  <PetMascot variant={meta.pet} className="h-11 w-auto shrink-0" />
+                  <PetMascot
+                    variant={meta.pet}
+                    seed={`${order.id}-${order.status}`}
+                    className="h-11 w-auto shrink-0"
+                  />
                   <span className="text-xs font-bold text-[#6F5546] leading-snug">
                     {meta.petLine}
                   </span>
