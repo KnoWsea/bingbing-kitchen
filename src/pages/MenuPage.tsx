@@ -285,8 +285,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
       <section className="px-3.5 md:px-6 pt-4">
         {filteredDishes.length === 0 ? (
           <div className="bistro-card p-8 text-center space-y-2.5">
-            <PetMascot variant="jiuyue" className="mx-auto h-24 w-24" />
-            <div className="text-sm font-extrabold text-[#3D261C]">九月找了一圈，没发现这道菜</div>
+            <PetMascot variant="loaf" className="mx-auto h-24 w-24" />
+            <div className="text-sm font-extrabold text-[#3D261C]">九月揣起小手找了一圈，没发现这道菜</div>
             <p className="text-xs font-semibold text-[#8C705F]">
               可以在「后厨」里让搞搞把想吃的新菜加进菜单哦
             </p>

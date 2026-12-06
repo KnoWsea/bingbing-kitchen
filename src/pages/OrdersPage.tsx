@@ -131,8 +131,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
 
       {orders.length === 0 ? (
         <div className="bistro-card p-8 text-center space-y-3">
-          <PetMascot variant="jiuyue" className="mx-auto h-28 w-28" />
-          <div className="text-sm font-extrabold text-[#3D261C]">九月拿好叉子坐等干饭啦</div>
+          <PetMascot variant="stretch" className="mx-auto h-28 w-28" />
+          <div className="text-sm font-extrabold text-[#3D261C]">九月先伸个大懒腰，等你点菜开饭～</div>
           <p className="text-xs font-semibold text-[#8C705F]">
             还没有点单记录，去菜单里挑几道想吃的，或者让搞搞摇一摇「今天吃啥」吧
           </p>

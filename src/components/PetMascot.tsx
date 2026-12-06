@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type KitchenPetVariant = 'duo' | 'gaogao' | 'jiuyue' | 'celebrate';
+export type KitchenPetVariant = 'duo' | 'gaogao' | 'jiuyue' | 'celebrate' | 'loaf' | 'stretch';
 
 interface PetMascotProps {
   variant?: KitchenPetVariant;
@@ -19,11 +19,19 @@ const PET_META: Record<KitchenPetVariant, { src: string; defaultAlt: string }> =
   },
   jiuyue: {
     src: './pets/kitchen-jiuyue.webp',
-    defaultAlt: '九月试吃官',
+    defaultAlt: '九月试吃官大爷坐',
   },
   celebrate: {
     src: './pets/celebrate-duo.webp',
-    defaultAlt: '搞搞和九月开心干饭',
+    defaultAlt: '搞搞和九月开心欢呼',
+  },
+  loaf: {
+    src: './pets/jiuyue-loaf.webp',
+    defaultAlt: '九月揣手猫面包',
+  },
+  stretch: {
+    src: './pets/jiuyue-stretch.webp',
+    defaultAlt: '九月伸大懒腰',
   },
 };
 
