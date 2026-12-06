@@ -1,0 +1,11 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+.env
+tsconfig.tsbuildinfo
+*.bridge_state.json
+.hermes_bridge_state.json
+
