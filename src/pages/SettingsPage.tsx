@@ -8,6 +8,7 @@ import {
   Link2,
   Loader2,
   MessageCircle,
+  RefreshCw,
   Send,
 } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
@@ -16,6 +17,7 @@ import {
   decodeKitchenInviteCode,
   sendCloudWechatPush,
 } from '../engine/notifyService';
+import { checkAndApplyKitchenUpdate, KITCHEN_APP_VERSION } from '../engine/otaService';
 import { DEFAULT_ORDER_REPO } from '../engine/syncService';
 import { useKitchen } from '../store/useKitchenStore';
 import type { KitchenOrder, WechatPushProvider } from '../types';
@@ -65,6 +67,23 @@ export const SettingsPage: React.FC = () => {
   const [testingPush, setTestingPush] = useState(false);
 
   const [invitePaste, setInvitePaste] = useState('');
+  const [checkingOta, setCheckingOta] = useState(false);
+
+  const handleCheckUpdate = async () => {
+    if (checkingOta) return;
+    setCheckingOta(true);
+    try {
+      const res = await checkAndApplyKitchenUpdate();
+      showToast(res.message);
+      if (res.updated) {
+        window.setTimeout(() => window.location.reload(), 900);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '检查更新失败');
+    } finally {
+      setCheckingOta(false);
+    }
+  };
 
   const handleSaveCloud = async () => {
     if (!ghTokenDraft.trim()) {
@@ -372,6 +391,25 @@ export const SettingsPage: React.FC = () => {
             导入
           </button>
         </div>
+      </section>
+
+      {/* 版本与极速热更新 */}
+      <section className="bistro-card p-4 flex items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-extrabold text-[#3D261C]">饼饼小厨房 v{KITCHEN_APP_VERSION}</div>
+          <div className="text-[11px] font-semibold text-[#8C705F] mt-0.5">
+            支持免重装 APK 极速热更新菜谱与界面
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={checkingOta}
+          onClick={() => void handleCheckUpdate()}
+          className="bistro-btn-soft shrink-0 px-3.5 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 text-[#3D261C] disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${checkingOta ? 'animate-spin' : ''}`} />
+          {checkingOta ? '检查中...' : '检查更新'}
+        </button>
       </section>
     </div>
   );

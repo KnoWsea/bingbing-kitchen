@@ -2,9 +2,140 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=./app/" />
-  <title>饼饼小厨房</title>
-  <script>location.replace('./app/' + location.search + location.hash);</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>饼饼小厨房 · Android &amp; iOS 安装页</title>
+  <link rel="icon" type="image/png" href="./app/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png" />
+  <script>
+    if (location.hash && location.hash.indexOf('setup=') !== -1) {
+      location.replace('./app/' + location.search + location.hash);
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: #FFF9F1;
+      background-image:
+        linear-gradient(90deg, rgba(217, 83, 79, 0.06) 50%, transparent 50%),
+        linear-gradient(rgba(217, 83, 79, 0.06) 50%, transparent 50%);
+      background-size: 26px 26px;
+      color: #3D261C;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .card {
+      background: #FFFCF8;
+      border: 1.5px solid #EFE0CF;
+      border-radius: 28px;
+      padding: 28px 22px 24px;
+      max-width: 400px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(122, 74, 42, 0.10);
+    }
+    .logo {
+      width: 92px;
+      height: 92px;
+      border-radius: 22px;
+      border: 2px solid #F2DFC5;
+      box-shadow: 0 6px 14px rgba(122, 74, 42, 0.12);
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .sub-title { font-size: 12px; color: #8C705F; font-weight: 700; margin-bottom: 12px; }
+    .pill {
+      display: inline-block;
+      background: #FFF0ED;
+      color: #C43E3A;
+      border: 1px solid #F8C6BF;
+      border-radius: 99px;
+      padding: 4px 13px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 18px;
+    }
+    a.btn {
+      display: block;
+      background: #D9534F;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 800;
+      padding: 13.5px 14px;
+      border-radius: 16px;
+      box-shadow: 0 4px 0 #B53B38;
+      margin-bottom: 12px;
+      font-size: 14.5px;
+      transition: transform 0.1s ease;
+    }
+    a.btn:active { transform: translateY(2px); }
+    a.btn-ios {
+      background: #2E9E6B;
+      box-shadow: 0 4px 0 #1F7A50;
+    }
+    .tip {
+      font-size: 12px;
+      color: #7D6354;
+      line-height: 1.65;
+      background: #FFF7EC;
+      border: 1px solid #F1DFC7;
+      border-radius: 14px;
+      padding: 11px 13px;
+      text-align: left;
+      margin: 4px 0 14px;
+    }
+    .mirrors {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    a.sub { color: #8C705F; font-size: 12px; font-weight: 700; text-decoration: none; }
+    a.sub:hover { color: #C43E3A; }
+  </style>
 </head>
-<body>正在打开饼饼小厨房...</body>
+<body>
+  <div class="card">
+    <img class="logo" src="./app/icon-192.png" alt="饼饼小厨房" />
+    <h1>饼饼小厨房</h1>
+    <div class="sub-title">49 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
+    <div id="ver" class="pill">v1.1.1 · 支持免重装热更新</div>
+
+    <a id="apkBtn" class="btn" href="https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/bingbing-kitchen-v1.1.1.apk">
+      Android 下载安装 APK（国内高速）
+    </a>
+    <div class="tip">
+      <strong>安卓安装提示：</strong><br />
+      点击上方红色按钮直接下载安装（约 8 MB）；安装后可在 App「设置 → 检查更新」免重装秒级热更新菜谱与新功能。
+    </div>
+
+    <a class="btn btn-ios" href="./app/">
+      iPhone / iPad / 网页直接打开
+    </a>
+    <div class="tip">
+      <strong>苹果手机添加到桌面：</strong><br />
+      用 <strong>Safari</strong> 点击上方绿色按钮打开 → 点底部「分享」→「添加到主屏幕」，即可全屏使用并显示搞搞与九月图标。
+    </div>
+
+    <div class="mirrors">
+      <a id="mirrorPages" class="sub" href="./releases/bingbing-kitchen-v1.1.1.apk">备用线路 1（Pages 直下）</a>
+      <a id="mirrorRel" class="sub" href="https://github.com/KnoWsea/bingbing-kitchen/releases">备用线路 2（GitHub Releases）</a>
+    </div>
+  </div>
+  <script>
+    fetch('./version.json?t=' + Date.now()).then(r => r.json()).then(d => {
+      if (d.appVersion) {
+        document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 49 道私房菜 + 搞搞九月';
+      }
+      if (d.androidDownloadUrl) {
+        document.getElementById('apkBtn').href = d.androidDownloadUrl;
+      }
+    }).catch(() => {});
+  </script>
+</body>
 </html>

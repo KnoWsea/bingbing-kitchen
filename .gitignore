@@ -8,4 +8,10 @@ __pycache__/
 tsconfig.tsbuildinfo
 *.bridge_state.json
 .hermes_bridge_state.json
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+
 
