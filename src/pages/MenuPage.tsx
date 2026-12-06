@@ -215,7 +215,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
                 </span>
               </div>
               <p className="text-xs font-bold text-[#7D6354] mt-0.5 truncate">
-                {dishes.length} 道拿手私房菜 · 搞搞帮厨 &amp; 九月试吃
+                {dishes.length} 道私房菜 · 搞搞帮厨 &amp; 九月试吃
               </p>
             </div>
           </div>
