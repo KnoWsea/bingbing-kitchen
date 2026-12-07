@@ -6,6 +6,7 @@ import {
   Link2,
   MessageCircle,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
 import {
@@ -164,31 +165,30 @@ export const SettingsPage: React.FC = () => {
         </button>
       </header>
 
-      {/* 点菜人 */}
+      {/* 点菜人（默认留空，由使用人自由填写） */}
       <section className="bistro-card p-3.5 space-y-2">
-        <div className="text-xs font-extrabold text-[#5D4336]">点菜人</div>
-        <div className="flex gap-2">
-          {['老丢丢', '饼饼'].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => updatePrefs({ dinerName: n })}
-              className={`rounded-xl px-3.5 py-2 text-xs font-extrabold cursor-pointer ${
-                prefs.dinerName === n
-                  ? 'bg-[#D9534F] text-white'
-                  : 'bg-[#FFF9F1] text-[#7D6354] border border-[var(--border-soft)]'
-              }`}
-            >
-              {n}
-            </button>
-          ))}
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-extrabold text-[#5D4336]">点菜人</div>
+          <span className="text-[10px] font-bold text-[#9A7F6E]">默认为空，下单时必填</span>
+        </div>
+        <div className="relative">
           <input
             type="text"
             value={prefs.dinerName}
             onChange={(e) => updatePrefs({ dinerName: e.target.value })}
-            placeholder="输入名字（下单必填）"
-            className="flex-1 min-w-0 rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
+            placeholder="请输入点菜人名字（下单必填）"
+            className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2.5 pr-8 text-xs font-bold text-[#3D261C] placeholder:text-[#B59D8D] outline-none focus:border-[var(--primary)]"
           />
+          {prefs.dinerName && (
+            <button
+              type="button"
+              onClick={() => updatePrefs({ dinerName: '' })}
+              aria-label="清空点菜人"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#9A7F6E] hover:bg-[#F3E6D8] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </section>
 

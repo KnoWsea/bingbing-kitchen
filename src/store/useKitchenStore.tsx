@@ -18,7 +18,6 @@ import {
   fetchKitchenCloudState,
   mergeCloudStates,
   pushKitchenCloudState,
-  uploadKitchenReviewPhoto,
   verifyKitchenRepoAccess,
 } from '../engine/syncService';
 import type {
@@ -116,7 +115,7 @@ interface KitchenContextValue {
       rating: 1 | 2 | 3 | 4 | 5;
       comment: string;
       reviewerName: string;
-      photos: Array<{ thumbDataUrl: string; uploadBase64: string }>;
+      photos: Array<{ dataUrl: string }>;
     }
   ) => Promise<{ ok: boolean; error?: string }>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
@@ -683,7 +682,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         rating: 1 | 2 | 3 | 4 | 5;
         comment: string;
         reviewerName: string;
-        photos: Array<{ thumbDataUrl: string; uploadBase64: string }>;
+        photos: Array<{ dataUrl: string }>;
       }
     ) => {
       if (!syncConfig?.token) {
@@ -701,23 +700,9 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       const now = Date.now();
-      const uploadedPhotos: OrderReviewPhoto[] = [];
-      for (let i = 0; i < params.photos.length; i++) {
-        const item = params.photos[i];
-        const repoPath = `review-photos/${orderId}-${now}-${i}.jpg`;
-        try {
-          const savedPath = await uploadKitchenReviewPhoto(
-            syncConfig,
-            repoPath,
-            item.uploadBase64,
-            `review-photo: ${orderId} #${i + 1}`
-          );
-          uploadedPhotos.push({ repoPath: savedPath, dataUrl: item.thumbDataUrl });
-        } catch {
-          // 即使高清原图单独上传失败，仍保留轻量图供 App 展示与 Hermes 兜底发送
-          uploadedPhotos.push({ dataUrl: item.thumbDataUrl });
-        }
-      }
+      const savedPhotos: OrderReviewPhoto[] = params.photos.map((p) => ({
+        dataUrl: p.dataUrl,
+      }));
 
       const reviewer = params.reviewerName.trim() || prefs.dinerName?.trim() || target.dinerName || '食客';
       const reviewedOrder: KitchenOrder = {
@@ -730,7 +715,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
           comment: cleanComment,
           reviewerName: reviewer,
           createdAt: now,
-          photos: uploadedPhotos,
+          photos: savedPhotos,
         },
       };
 
@@ -742,6 +727,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ),
       };
 
+      // 单次提交同步云订单仓（无需逐张额外请求 GitHub Contents API，速度提升 3–5 倍）
       const cloudRes = await pushStateToCloud(
         nextState,
         `order-review: ${reviewer} 评价了点单 (${params.rating}星)`

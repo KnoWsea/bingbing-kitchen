@@ -187,7 +187,29 @@ def load_hermes_weixin_account():
         "base_url": (acc.get("base_url") or "https://ilinkai.weixin.qq.com").rstrip("/"),
         "to_user_id": target_user,
         "context_token": ctx_map.get(target_user) or "",
+        "context_token_path": ctx_path,
+        "context_token_mtime": os.path.getmtime(ctx_path) if os.path.exists(ctx_path) else 0.0,
     }
+
+
+def _is_session_blocked_resp(resp: dict) -> bool:
+    ret = resp.get("ret", 0)
+    errcode = resp.get("errcode", 0)
+    return ret in (-2, -14) or errcode in (-2, -14)
+
+
+def _get_context_token_mtime() -> float:
+    acc_dir = os.path.join(HERMES_HOME, "weixin", "accounts")
+    if not os.path.isdir(acc_dir):
+        return 0.0
+    latest = 0.0
+    for fn in os.listdir(acc_dir):
+        if fn.endswith(".context-tokens.json"):
+            try:
+                latest = max(latest, os.path.getmtime(os.path.join(acc_dir, fn)))
+            except OSError:
+                pass
+    return latest
 
 
 def _ilink_post(wx: dict, endpoint: str, payload: dict, timeout: int = 15) -> dict:
@@ -536,17 +558,28 @@ def push_cloud_state(gh_token: str, state: dict, sha: str):
         return resp.status
 
 
-def check_once(gh_token: str) -> int:
+def check_once(gh_token: str) -> tuple[int, bool]:
+    """检查一次云端订单仓，返回 (本次成功发送条数, 是否命中微信会话暂停/限流)"""
     state, sha = fetch_cloud_state(gh_token)
     if not state or not state.get("orders"):
-        return 0
+        return 0, False
 
     seen_notified, seen_cancelled, seen_edited, seen_reviewed = load_seen_state()
     wx = None
     notified_now = 0
     changed = False
+    session_blocked = False
+    sent_any_this_cycle = False
+
+    def pace_send():
+        nonlocal sent_any_this_cycle
+        if sent_any_this_cycle:
+            time.sleep(1.5)
+        sent_any_this_cycle = True
 
     for order in reversed(state["orders"]):
+        if session_blocked:
+            break
         oid = order.get("id")
         if not oid:
             continue
@@ -560,6 +593,7 @@ def check_once(gh_token: str) -> int:
                 continue
             if wx is None:
                 wx = load_hermes_weixin_account()
+            pace_send()
             resp = send_hermes_weixin_text(wx, format_cancel_message(order))
             ret = resp.get("ret", 0)
             errcode = resp.get("errcode", 0)
@@ -571,12 +605,15 @@ def check_once(gh_token: str) -> int:
                 LOGGER.info("[CANCEL SENT] 订单 %s (%s) 取消已通过 Hermes 微信通知饼饼！", oid, order.get("dinerName"))
             else:
                 LOGGER.warning("[WARN] 取消微信推送返回异常: %s", resp)
+                if _is_session_blocked_resp(resp):
+                    session_blocked = True
             continue
 
         # 2. 新订单通知
         if oid not in seen_notified and not order.get("hermesNotifiedAt") and status not in ("ready", "done"):
             if wx is None:
                 wx = load_hermes_weixin_account()
+            pace_send()
             resp = send_hermes_weixin_text(wx, format_order_message(order))
             ret = resp.get("ret", 0)
             errcode = resp.get("errcode", 0)
@@ -590,7 +627,9 @@ def check_once(gh_token: str) -> int:
                 notified_now += 1
                 LOGGER.info("[SENT] 订单 %s (%s) 已通过 Hermes 微信通知饼饼！", oid, order.get("dinerName"))
             else:
-                LOGGER.warning("[WARN] 微信推送返回异常: %s（若提示 session not ready，请先在微信给 Hermes 发任意一句话激活会话）", resp)
+                LOGGER.warning("[WARN] 微信推送返回异常: %s（若提示 prepare failed，请在微信给 Hermes 机器人发任意一句话刷新会话）", resp)
+                if _is_session_blocked_resp(resp):
+                    session_blocked = True
             continue
 
         # 3. 订单修改通知（支持多人多次编辑，每次新 editedAt 都会触发一次提醒）
@@ -599,6 +638,7 @@ def check_once(gh_token: str) -> int:
         if edited_at > last_edit_notified and status != "done":
             if wx is None:
                 wx = load_hermes_weixin_account()
+            pace_send()
             resp = send_hermes_weixin_text(wx, format_edit_message(order))
             ret = resp.get("ret", 0)
             errcode = resp.get("errcode", 0)
@@ -610,12 +650,16 @@ def check_once(gh_token: str) -> int:
                 LOGGER.info("[EDIT SENT] 订单 %s 修改已通过 Hermes 微信通知饼饼！", oid)
             else:
                 LOGGER.warning("[WARN] 修改微信推送返回异常: %s", resp)
+                if _is_session_blocked_resp(resp):
+                    session_blocked = True
+                    continue
 
         # 4. 订单评价通知（文字必达 + 尝试逐张发送评价实拍图，单图失败不影响文字送达）
         review = order.get("review")
         if isinstance(review, dict) and oid not in seen_reviewed and not order.get("hermesReviewNotifiedAt"):
             if wx is None:
                 wx = load_hermes_weixin_account()
+            pace_send()
             resp = send_hermes_weixin_text(wx, format_review_message(order))
             ret = resp.get("ret", 0)
             errcode = resp.get("errcode", 0)
@@ -629,7 +673,7 @@ def check_once(gh_token: str) -> int:
                         img_bytes = resolve_review_photo_bytes(gh_token, photo)
                         if not img_bytes:
                             continue
-                        time.sleep(0.4)
+                        time.sleep(0.8)
                         img_resp = send_hermes_weixin_image(wx, img_bytes)
                         iret = img_resp.get("ret", 0)
                         ierr = img_resp.get("errcode", 0)
@@ -652,6 +696,8 @@ def check_once(gh_token: str) -> int:
                 )
             else:
                 LOGGER.warning("[WARN] 评价微信推送返回异常: %s", resp)
+                if _is_session_blocked_resp(resp):
+                    session_blocked = True
 
     if changed:
         save_seen_state(seen_notified, seen_cancelled, seen_edited, seen_reviewed)
@@ -660,7 +706,7 @@ def check_once(gh_token: str) -> int:
                 push_cloud_state(gh_token, state, sha)
             except Exception as err:
                 LOGGER.warning("[WARN] 回写云端通知状态失败（本地已记录防重复）: %s", err)
-    return notified_now
+    return notified_now, session_blocked
 
 
 def main():
@@ -690,8 +736,8 @@ def main():
 
     if args.once:
         gh_token = get_github_token()
-        n = check_once(gh_token)
-        LOGGER.info("单次检查完成，新通知 %d 条订单事件。", n)
+        n, blocked = check_once(gh_token)
+        LOGGER.info("单次检查完成，新通知 %d 条订单事件（session_blocked=%s）。", n, blocked)
         return
 
     lock_handle = acquire_singleton_lock()
@@ -699,18 +745,44 @@ def main():
         LOGGER.info("桥接守护进程已在运行中，本次跳过重复启动。")
         return
 
-    LOGGER.info("🍳 饼饼小厨房 Hermes 微信桥接已启动 (pid=%d) | 监听 %s（每 %ds）...", os.getpid(), ORDER_REPO, args.interval)
+    poll_interval = max(5, min(int(args.interval or 8), 8))
+    LOGGER.info("🍳 饼饼小厨房 Hermes 微信桥接已启动 (pid=%d) | 监听 %s（每 %ds）...", os.getpid(), ORDER_REPO, poll_interval)
     gh_token = None
+    blocked_since_mtime = None
+    blocked_retry_at = 0.0
     try:
         while True:
             try:
+                # 若微信会话处于 prepare failed 退避状态，监测 context-tokens.json 更新则 3 秒内立即唤醒补发
+                if blocked_since_mtime is not None:
+                    cur_mtime = _get_context_token_mtime()
+                    if cur_mtime > blocked_since_mtime:
+                        LOGGER.info("[WAKE] 检测到微信 context_token 已刷新，立即恢复推送！")
+                        blocked_since_mtime = None
+                        blocked_retry_at = 0.0
+                    elif time.time() < blocked_retry_at:
+                        time.sleep(3)
+                        continue
+
                 if not gh_token:
                     gh_token = get_github_token()
-                check_once(gh_token)
+                _, session_blocked = check_once(gh_token)
+                if session_blocked:
+                    cur_mtime = _get_context_token_mtime()
+                    if blocked_since_mtime is None:
+                        LOGGER.warning(
+                            "[WAIT] 微信 iLink 会话已过期/限流（ret=-2 prepare failed），暂停刷屏并在微信给 Hermes 发任意一句话后自动秒级补发。"
+                        )
+                    blocked_since_mtime = cur_mtime
+                    blocked_retry_at = time.time() + 120
+                    time.sleep(3)
+                    continue
+                blocked_since_mtime = None
+                blocked_retry_at = 0.0
             except Exception as err:
                 LOGGER.warning("[ERR] 轮询异常: %s", err)
                 gh_token = None
-            time.sleep(max(5, args.interval))
+            time.sleep(poll_interval)
     finally:
         try:
             lock_handle.close()

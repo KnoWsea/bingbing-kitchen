@@ -30,8 +30,7 @@ interface OrdersPageProps {
 
 interface DraftReviewPhoto {
   id: string;
-  thumbDataUrl: string;
-  uploadBase64: string;
+  dataUrl: string;
 }
 
 const MAX_REVIEW_PHOTOS = 3;
@@ -100,14 +99,12 @@ async function compressReviewPhoto(file: File): Promise<DraftReviewPhoto> {
     el.src = rawUrl;
   });
 
-  const thumbDataUrl = renderResizedJpeg(img, 480, 0.72);
-  const fullDataUrl = renderResizedJpeg(img, 1080, 0.82);
-  const uploadBase64 = fullDataUrl.replace(/^data:image\/jpeg;base64,/, '');
+  // 单次压缩为 760px 轻量 JPEG（约 35–55 KB），兼顾 App 内高清展示、微信实拍图发送与极速单次提交
+  const dataUrl = renderResizedJpeg(img, 760, 0.76);
 
   return {
     id: `ph-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    thumbDataUrl,
-    uploadBase64,
+    dataUrl,
   };
 }
 
@@ -205,10 +202,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu, onGoSettings }
         rating: reviewRating,
         comment: reviewComment,
         reviewerName,
-        photos: reviewPhotos.map((p) => ({
-          thumbDataUrl: p.thumbDataUrl,
-          uploadBase64: p.uploadBase64,
-        })),
+        photos: reviewPhotos.map((p) => ({ dataUrl: p.dataUrl })),
       });
       if (!res.ok) {
         setReviewError(res.error || '评价提交失败，请重试');
@@ -643,7 +637,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu, onGoSettings }
                     key={p.id}
                     className="relative h-20 w-20 rounded-2xl overflow-hidden border border-[var(--border-soft)] bg-white"
                   >
-                    <img src={p.thumbDataUrl} alt="待上传实拍图" className="h-full w-full object-cover" />
+                    <img src={p.dataUrl} alt="待上传实拍图" className="h-full w-full object-cover" />
                     <button
                       type="button"
                       disabled={submittingReview}
