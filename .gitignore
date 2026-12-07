@@ -8,6 +8,7 @@ __pycache__/
 tsconfig.tsbuildinfo
 *.bridge_state.json
 .hermes_bridge_state.json
+scripts/.hermes_notified_orders.json
 android/.gradle/
 android/app/build/
 android/build/

@@ -16,7 +16,7 @@ const MainShell: React.FC = () => {
       <KitchenUpdateBanner />
 
       {toastMessage && (
-        <div className="fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 pointer-events-none">
+        <div className="fixed inset-x-0 bottom-40 md:bottom-24 z-50 flex justify-center px-4 pointer-events-none">
           <div className="rounded-2xl bg-[#3D261C]/92 px-4 py-2.5 text-xs font-bold text-[#FFF9F1] shadow-lg backdrop-blur-xs max-w-sm text-center">
             {toastMessage}
           </div>
