@@ -1,32 +1,33 @@
 {
-  "appVersion": "1.3.4",
-  "versionCode": 134,
-  "bundleVersion": "1.3.4",
-  "bundleUrl": "ota/bundle-v1.3.4.zip",
+  "appVersion": "1.3.5",
+  "versionCode": 135,
+  "bundleVersion": "1.3.5",
+  "bundleUrl": "ota/bundle-v1.3.5.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.4.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.4.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.4.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.4.zip",
-    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.4.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.4.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.5.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.5.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.5.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.5.zip",
+    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.5.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.5.zip"
   ],
-  "androidDownloadUrl": "https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk",
+  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
   "androidDownloadUrls": [
-    "https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk",
-    "https://gh-proxy.com/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.1.1.apk",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.1.1.apk",
-    "https://knowsea.github.io/bingbing-kitchen/releases/bingbing-kitchen-v1.1.1.apk",
-    "https://ghfast.top/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
+    "https://knowsea.github.io/bingbing-kitchen/releases/bingbing-kitchen-v1.3.5.apk",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
+    "https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.3.5/bingbing-kitchen-v1.3.5.apk"
   ],
   "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
   "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-  "releaseTitle": "编辑订单自动跳回点菜页，直接用大菜单加减菜",
+  "releaseTitle": "自动感知更新与背诵 App 同步升级，安卓装完自动免填激活",
   "releaseNotes": [
-    "在订单页点击「编辑」后自动携带原菜品、日历时间、口味和留言跳回点菜主页面，在完整菜单里自由加减菜",
-    "点底部「确认修改 → 保存修改并通知饼饼」后自动同步云端并回到订单页"
+    "全面对齐「老丢丢背诵」自动更新机制：打开即检、每 60 秒轮询、切回前台秒检并自动弹框，设置图标新增更新小红点",
+    "新增 Android 原生剪贴板免填激活：从邀请下载链接装完新版 APK 打开即自动绑定家庭云同步，零手填 Token"
   ],
-  "updatedAt": "2026-12-07T17:00:53+08:00",
+  "updatedAt": "2026-12-07T17:18:21+08:00",
   "dishCount": 49
 }

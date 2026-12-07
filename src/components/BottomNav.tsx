@@ -8,10 +8,16 @@ interface BottomNavProps {
   activeTab: KitchenTab;
   onChange: (tab: KitchenTab) => void;
   pendingCount: number;
+  hasUpdateDot?: boolean;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, pendingCount }) => {
-  const tabs: Array<{ key: KitchenTab; label: string; icon: React.ReactNode; badge?: number }> = [
+export const BottomNav: React.FC<BottomNavProps> = ({
+  activeTab,
+  onChange,
+  pendingCount,
+  hasUpdateDot = false,
+}) => {
+  const tabs: Array<{ key: KitchenTab; label: string; icon: React.ReactNode; badge?: number; dot?: boolean }> = [
     { key: 'menu', label: '点菜', icon: <UtensilsCrossed className="h-5 w-5" strokeWidth={2.2} /> },
     {
       key: 'orders',
@@ -20,7 +26,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, pendi
       badge: pendingCount > 0 ? pendingCount : undefined,
     },
     { key: 'kitchen', label: '后厨', icon: <ChefHat className="h-5 w-5" strokeWidth={2.2} /> },
-    { key: 'settings', label: '设置', icon: <Settings className="h-5 w-5" strokeWidth={2.2} /> },
+    { key: 'settings', label: '设置', icon: <Settings className="h-5 w-5" strokeWidth={2.2} />, dot: hasUpdateDot },
   ];
 
   return (
@@ -49,6 +55,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, pendi
                     <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#D9534F] px-1 text-[10px] font-extrabold text-white tabular-nums">
                       {tab.badge > 99 ? '99+' : tab.badge}
                     </span>
+                  )}
+                  {tab.dot && tab.badge === undefined && (
+                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#D9534F] ring-2 ring-white" />
                   )}
                 </div>
                 <span className="text-[11px] leading-tight">{tab.label}</span>
@@ -95,6 +104,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, pendi
                     <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D9534F] px-1.5 text-[11px] font-extrabold text-white tabular-nums">
                       {tab.badge > 99 ? '99+' : tab.badge}
                     </span>
+                  )}
+                  {tab.dot && tab.badge === undefined && (
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#D9534F]" />
                   )}
                 </button>
               );

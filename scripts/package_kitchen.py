@@ -240,12 +240,12 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
       <button id="copySetupBtn" type="button" class="setup-copy-btn">复制激活口令（备用）</button>
     </div>
 
-    <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v{apk_ver}/{apk_name}">
+    <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/{apk_name}">
       Android 下载安装 APK（国内高速）
     </a>
     <div class="tip">
       <strong>安卓安装提示：</strong><br />
-      点击上方红色按钮直接下载安装（约 8 MB）；打开后会自动弹窗提示秒级热更新到最新版本。
+      点击上方红色按钮直接下载安装（最新版内置自动弹窗更新与免填配置）；安装完打开 App 即可自动激活！
     </div>
 
     <a id="iosBtn" class="btn btn-ios" href="./app/">
@@ -292,9 +292,12 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
       if (setupCode) {{
         badge.classList.add('show');
         iosBtn.href = './app/#setup=' + encodeURIComponent(setupCode);
+        iosBtn.addEventListener('click', function () {{
+          copyStr(setupCode);
+        }});
         apkBtn.addEventListener('click', function () {{
           copyStr(setupCode);
-          badgeText.textContent = '✅ 已自动复制家庭免配置口令到剪贴板！安装完打开 App 会自动激活，或在设置点「粘贴链接激活」。';
+          badgeText.textContent = '✅ 已自动复制家庭免配置口令到剪贴板！安装完打开 App 会自动激活，无需手填 Token。';
         }});
         copyBtn.addEventListener('click', function () {{
           copyStr(setupCode);
@@ -339,21 +342,22 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
             f"https://knowsea.github.io/bingbing-kitchen/ota/{ota_name}",
             f"https://ghfast.top/{raw_ota}",
         ],
-        "androidDownloadUrl": f"https://gh-proxy.org/{rel_apk}",
+        "androidDownloadUrl": f"https://gh-proxy.org/{raw_apk}",
         "androidDownloadUrls": [
-            f"https://gh-proxy.org/{rel_apk}",
-            f"https://gh-proxy.com/{rel_apk}",
+            f"https://gh-proxy.org/{raw_apk}",
+            f"https://gh-proxy.com/{raw_apk}",
             f"https://hk.gh-proxy.com/{raw_apk}",
             f"https://edgeone.gh-proxy.com/{raw_apk}",
             f"https://knowsea.github.io/bingbing-kitchen/releases/{apk_name}",
-            f"https://ghfast.top/{rel_apk}",
+            f"https://ghfast.top/{raw_apk}",
+            f"https://gh-proxy.org/{rel_apk}",
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "编辑订单自动跳回点菜页，直接用大菜单加减菜",
+        "releaseTitle": "自动感知更新与背诵 App 同步升级，安卓装完自动免填激活",
         "releaseNotes": [
-            "在订单页点击「编辑」后自动携带原菜品、日历时间、口味和留言跳回点菜主页面，在完整菜单里自由加减菜",
-            "点底部「确认修改 → 保存修改并通知饼饼」后自动同步云端并回到订单页",
+            "全面对齐「老丢丢背诵」自动更新机制：打开即检、每 60 秒轮询、切回前台秒检并自动弹框，设置图标新增更新小红点",
+            "新增 Android 原生剪贴板免填激活：从邀请下载链接装完新版 APK 打开即自动绑定家庭云同步，零手填 Token",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,

@@ -8,6 +8,7 @@ import {
   applyKitchenUpdate,
   checkKitchenUpdateSilent,
   KITCHEN_APP_VERSION,
+  readClipboardTextSafe,
   type KitchenDownloadProgress,
   type KitchenVersionManifest,
 } from '../engine/otaService';
@@ -151,6 +152,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const dismissedUpdateVerRef = useRef<string>('');
   const lastUpdateCheckRef = useRef<number>(0);
+  const checkingUpdateRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
   const cloudStateRef = useRef(cloudState);
   cloudStateRef.current = cloudState;
@@ -185,13 +187,14 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     showToast('已自动激活云同步与 Hermes 微信通知！');
   }, [showToast]);
 
-  // 首次在未配置状态打开（如刚从带配置的下载页装完 APK）：静默尝试读取剪贴板里的 BBK1:... 自动激活
+  // 首次在未配置状态打开（如刚从带配置的下载页装完 APK）：优先通过原生剪贴板静默读取 BBK1:... 自动激活
   useEffect(() => {
     if (syncConfig?.token) return;
+    let cancelled = false;
     const tryClipboard = async () => {
       try {
-        if (!navigator.clipboard?.readText) return;
-        const txt = (await navigator.clipboard.readText()) || '';
+        const txt = await readClipboardTextSafe();
+        if (cancelled || !txt) return;
         if (!txt.includes('BBK1:') && !txt.includes('setup=')) return;
         const raw = txt.trim();
         const code = raw.includes('setup=') ? decodeURIComponent(raw.split('setup=')[1].split('&')[0]) : raw;
@@ -212,12 +215,24 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         // ignore permission denied on silent read
       }
     };
-    void tryClipboard();
-    const onFocus = () => {
-      if (!syncConfig?.token) void tryClipboard();
+    const t0 = window.setTimeout(() => {
+      void tryClipboard();
+    }, 450);
+    const onResumeTry = () => {
+      if (!syncConfig?.token && document.visibilityState !== 'hidden') {
+        window.setTimeout(() => void tryClipboard(), 250);
+      }
     };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    window.addEventListener('focus', onResumeTry);
+    window.addEventListener('bbk-app-resume', onResumeTry);
+    document.addEventListener('visibilitychange', onResumeTry);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t0);
+      window.removeEventListener('focus', onResumeTry);
+      window.removeEventListener('bbk-app-resume', onResumeTry);
+      document.removeEventListener('visibilitychange', onResumeTry);
+    };
   }, [syncConfig, showToast]);
 
   const persistState = useCallback((next: KitchenCloudState) => {
@@ -389,7 +404,8 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const checkForUpdate = useCallback(
     async (manual = false) => {
-      if (checkingUpdate) return;
+      if (checkingUpdateRef.current) return;
+      checkingUpdateRef.current = true;
       setCheckingUpdate(true);
       try {
         const res = await checkKitchenUpdateSilent();
@@ -410,10 +426,11 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
           );
         }
       } finally {
+        checkingUpdateRef.current = false;
         setCheckingUpdate(false);
       }
     },
-    [checkingUpdate, showToast]
+    [showToast]
   );
 
   const applyUpdateNow = useCallback(async () => {
@@ -440,23 +457,35 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setShowUpdateBanner(false);
   }, [availableUpdate]);
 
-  // 启动 1.2 秒后静默检查新版本并自动弹窗，切回前台间隔 >10 分钟再次检查
+  // 对齐「老丢丢背诵」：启动 1.2 秒检查 + 每 60 秒后台轮询 + 切回前台立即检查（仅 5 秒防抖）
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void checkForUpdate(false);
     }, 1200);
-    const onVis = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheckRef.current > 10 * 60_000) {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        void checkForUpdate(false);
+      }
+    }, 60_000);
+    const onForeground = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - lastUpdateCheckRef.current > 5_000) {
         void checkForUpdate(false);
       }
     };
-    document.addEventListener('visibilitychange', onVis);
+    document.addEventListener('visibilitychange', onForeground);
+    document.addEventListener('resume', onForeground);
+    window.addEventListener('focus', onForeground);
+    window.addEventListener('bbk-app-resume', onForeground);
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVis);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onForeground);
+      document.removeEventListener('resume', onForeground);
+      window.removeEventListener('focus', onForeground);
+      window.removeEventListener('bbk-app-resume', onForeground);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [checkForUpdate]);
 
   const editingOrder = useMemo(
     () => (editingOrderId ? (cloudState.orders ?? []).find((o) => o.id === editingOrderId) ?? null : null),

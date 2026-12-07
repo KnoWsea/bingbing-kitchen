@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export const KITCHEN_APP_VERSION = '1.3.4';
-export const KITCHEN_VERSION_CODE = 134;
+export const KITCHEN_APP_VERSION = '1.3.5';
+export const KITCHEN_VERSION_CODE = 135;
 
 export interface KitchenVersionManifest {
   appVersion: string;
@@ -27,6 +27,7 @@ interface ApkUpdaterPlugin {
     urls?: string[];
     bundleVersion: string;
   }): Promise<{ status: 'applied'; bundleVersion: string }>;
+  readClipboardText(): Promise<{ text?: string }>;
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (data: KitchenDownloadProgress) => void
@@ -34,6 +35,31 @@ interface ApkUpdaterPlugin {
 }
 
 const ApkUpdater = registerPlugin<ApkUpdaterPlugin>('ApkUpdater');
+
+/**
+ * 优先走 Android 原生 ClipboardManager（前台有焦点即可直接读取，绕过 WebView 静默权限拦截），
+ * 网页/iOS 退回 navigator.clipboard.readText()
+ */
+export async function readClipboardTextSafe(): Promise<string> {
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater')) {
+    try {
+      const res = await ApkUpdater.readClipboardText();
+      if (res && typeof res.text === 'string' && res.text.trim()) {
+        return res.text;
+      }
+    } catch {
+      // fallback to browser clipboard API
+    }
+  }
+  try {
+    if (navigator.clipboard?.readText) {
+      return (await navigator.clipboard.readText()) || '';
+    }
+  } catch {
+    // ignore permission denied
+  }
+  return '';
+}
 
 /**
  * 实测国内低延迟高带宽多节点清单源（均支持实时同步最新 commit，无 12h CDN 旧缓存）

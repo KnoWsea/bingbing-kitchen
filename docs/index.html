@@ -125,19 +125,19 @@
     <img class="logo" src="./app/icon-192.png" alt="饼饼小厨房" />
     <h1>饼饼小厨房</h1>
     <div class="sub-title">49 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
-    <div id="ver" class="pill">v1.3.4 · 支持免重装热更新</div>
+    <div id="ver" class="pill">v1.3.5 · 支持免重装热更新</div>
 
     <div id="setupBadge" class="setup-badge">
       <div id="setupBadgeText">✅ 已附带家庭专属配置（免填 Token），下载安装或直接打开即可共享点单！</div>
       <button id="copySetupBtn" type="button" class="setup-copy-btn">复制激活口令（备用）</button>
     </div>
 
-    <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk">
+    <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk">
       Android 下载安装 APK（国内高速）
     </a>
     <div class="tip">
       <strong>安卓安装提示：</strong><br />
-      点击上方红色按钮直接下载安装（约 8 MB）；打开后会自动弹窗提示秒级热更新到最新版本。
+      点击上方红色按钮直接下载安装（最新版内置自动弹窗更新与免填配置）；安装完打开 App 即可自动激活！
     </div>
 
     <a id="iosBtn" class="btn btn-ios" href="./app/">
@@ -149,7 +149,7 @@
     </div>
 
     <div class="mirrors">
-      <a id="mirrorPages" class="sub" href="./releases/bingbing-kitchen-v1.1.1.apk">备用线路 1（Pages 直下）</a>
+      <a id="mirrorPages" class="sub" href="./releases/bingbing-kitchen-v1.3.5.apk">备用线路 1（Pages 直下）</a>
       <a id="mirrorRel" class="sub" href="https://github.com/KnoWsea/bingbing-kitchen/releases">备用线路 2（GitHub Releases）</a>
     </div>
   </div>
@@ -184,9 +184,12 @@
       if (setupCode) {
         badge.classList.add('show');
         iosBtn.href = './app/#setup=' + encodeURIComponent(setupCode);
+        iosBtn.addEventListener('click', function () {
+          copyStr(setupCode);
+        });
         apkBtn.addEventListener('click', function () {
           copyStr(setupCode);
-          badgeText.textContent = '✅ 已自动复制家庭免配置口令到剪贴板！安装完打开 App 会自动激活，或在设置点「粘贴链接激活」。';
+          badgeText.textContent = '✅ 已自动复制家庭免配置口令到剪贴板！安装完打开 App 会自动激活，无需手填 Token。';
         });
         copyBtn.addEventListener('click', function () {
           copyStr(setupCode);

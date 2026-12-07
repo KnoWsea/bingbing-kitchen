@@ -12,7 +12,7 @@ import {
   buildKitchenDownloadLink,
   decodeKitchenInviteCode,
 } from '../engine/notifyService';
-import { KITCHEN_APP_VERSION } from '../engine/otaService';
+import { KITCHEN_APP_VERSION, readClipboardTextSafe } from '../engine/otaService';
 import { DEFAULT_ORDER_REPO } from '../engine/syncService';
 import { useKitchen } from '../store/useKitchenStore';
 
@@ -46,6 +46,7 @@ export const SettingsPage: React.FC = () => {
     syncConfig,
     updatePrefs,
     saveSyncConfig,
+    availableUpdate,
     checkingUpdate,
     checkForUpdate,
     showToast,
@@ -122,16 +123,10 @@ export const SettingsPage: React.FC = () => {
   };
 
   const handleQuickPasteInvite = async () => {
-    try {
-      if (navigator.clipboard?.readText) {
-        const txt = await navigator.clipboard.readText();
-        if (txt && (txt.includes('BBK1:') || txt.includes('setup='))) {
-          await applyInviteRaw(txt);
-          return;
-        }
-      }
-    } catch {
-      // fallback to manual paste box
+    const txt = await readClipboardTextSafe();
+    if (txt && (txt.includes('BBK1:') || txt.includes('setup='))) {
+      await applyInviteRaw(txt);
+      return;
     }
     setShowPasteBox((v) => !v);
   };
@@ -156,10 +151,17 @@ export const SettingsPage: React.FC = () => {
           type="button"
           disabled={checkingUpdate}
           onClick={() => void checkForUpdate(true)}
-          className="bistro-btn-soft shrink-0 px-3 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 text-[#3D261C] disabled:opacity-60"
+          className="relative bistro-btn-soft shrink-0 px-3 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 text-[#3D261C] disabled:opacity-60"
         >
+          {availableUpdate && (
+            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#D9534F] ring-2 ring-white" />
+          )}
           <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-          {checkingUpdate ? '检查中' : '检查更新'}
+          {checkingUpdate
+            ? '检查中'
+            : availableUpdate
+              ? `更新 v${availableUpdate.bundleVersion || availableUpdate.appVersion}`
+              : '检查更新'}
         </button>
       </header>
 

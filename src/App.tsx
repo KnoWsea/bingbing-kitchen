@@ -8,7 +8,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { KitchenProvider, useKitchen } from './store/useKitchenStore';
 
 const MainShell: React.FC = () => {
-  const { toastMessage } = useKitchen();
+  const { toastMessage, availableUpdate } = useKitchen();
   const [activeTab, setActiveTab] = useState<KitchenTab>('menu');
 
   return (
@@ -34,6 +34,7 @@ const MainShell: React.FC = () => {
         activeTab={activeTab}
         onChange={setActiveTab}
         pendingCount={0}
+        hasUpdateDot={Boolean(availableUpdate)}
       />
     </div>
   );

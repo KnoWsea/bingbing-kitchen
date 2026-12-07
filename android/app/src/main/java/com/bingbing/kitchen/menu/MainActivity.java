@@ -9,4 +9,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ApkUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
     }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getBridge() != null) {
+            getBridge().triggerWindowJSEvent("bbk-app-resume");
+        }
+    }
 }
