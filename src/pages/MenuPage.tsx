@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -8,7 +8,9 @@ import {
   Flame,
   Loader2,
   Minus,
+  Pencil,
   Plus,
+  Save,
   Search,
   Send,
   ShoppingBasket,
@@ -20,7 +22,7 @@ import { DISH_CATEGORIES, FLAVOR_TAGS } from '../data/menu';
 import { PetMascot } from '../components/PetMascot';
 import { buildOrderWechatText } from '../engine/notifyService';
 import { useKitchen } from '../store/useKitchenStore';
-import type { Dish, DishCategory, KitchenOrder, PushResult } from '../types';
+import type { Dish, DishCategory, KitchenOrder, OrderDishSnapshot, PushResult } from '../types';
 
 interface MenuPageProps {
   onGoOrders: () => void;
@@ -86,6 +88,27 @@ function formatCalendarMealTime(isoDate: string, period: MealPeriod): string {
   return `${month}月${day}日 (${rel}${weekday}) ${period}`;
 }
 
+function parseMealTimeToSlot(mealTime: string): { date: string; period: MealPeriod } {
+  const period: MealPeriod =
+    MEAL_PERIODS.find((p) => mealTime.includes(p)) ??
+    (mealTime.includes('中午') ? '午餐' : '晚餐');
+  const dm = mealTime.match(/(\d{1,2})月(\d{1,2})日/);
+  if (dm) {
+    const now = new Date();
+    const month = parseInt(dm[1], 10);
+    const day = parseInt(dm[2], 10);
+    let year = now.getFullYear();
+    if (month < now.getMonth() + 1 - 6) year += 1;
+    const candidate = new Date(year, month - 1, day, 12, 0, 0);
+    if (!Number.isNaN(candidate.getTime())) {
+      return { date: toLocalIsoDate(candidate), period };
+    }
+  }
+  if (mealTime.includes('明天')) return { date: addDaysIso(1), period };
+  if (mealTime.includes('后天')) return { date: addDaysIso(2), period };
+  return { date: addDaysIso(0), period };
+}
+
 async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
@@ -117,10 +140,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
     cart,
     cartCount,
     prefs,
+    editingOrder,
+    cancelEditingOrder,
     addToCart,
     setCartItems,
     clearCart,
     submitOrder,
+    editOrder,
     showToast,
   } = useKitchen();
 
@@ -147,6 +173,17 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
     () => formatCalendarMealTime(mealDate, mealPeriod),
     [mealDate, mealPeriod]
   );
+
+  // 进入订单编辑模式时，自动回填原订单的点菜人、日历日期、餐次、口味与留言
+  useEffect(() => {
+    if (!editingOrder) return;
+    const slot = parseMealTimeToSlot(editingOrder.mealTime);
+    setDinerName(editingOrder.dinerName || prefs.dinerName || '老丢丢');
+    setMealDate(slot.date);
+    setMealPeriod(slot.period);
+    setSelectedFlavors([...editingOrder.flavorTags]);
+    setNote(editingOrder.note || '');
+  }, [editingOrder, prefs.dinerName]);
 
   // 下单成功回执弹窗
   const [receipt, setReceipt] = useState<{ order: KitchenOrder; results: PushResult[] } | null>(null);
@@ -237,6 +274,32 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
     if (cart.length === 0 || submitting) return;
     setSubmitting(true);
     try {
+      if (editingOrder) {
+        const items: OrderDishSnapshot[] = cart
+          .map((ci) => {
+            const d = dishById.get(ci.dishId);
+            if (!d) return null;
+            return {
+              dishId: d.id,
+              name: d.name,
+              category: d.category,
+              cover: d.cover,
+              qty: ci.qty,
+            };
+          })
+          .filter((x): x is OrderDishSnapshot => Boolean(x));
+        await editOrder(editingOrder.id, {
+          mealTime: formattedMealTime,
+          items,
+          flavorTags: selectedFlavors,
+          note,
+        });
+        setShowCheckout(false);
+        setNote('');
+        setSelectedFlavors([]);
+        onGoOrders();
+        return;
+      }
       const res = await submitOrder({
         dinerName: dinerName.trim() || '老丢丢',
         mealTime: formattedMealTime,
@@ -325,6 +388,35 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
           )}
         </div>
       </header>
+
+      {/* 编辑已有订单顶部提示条：直接在完整菜单加减菜 */}
+      {editingOrder && (
+        <div className="mx-3 md:mx-6 mt-3 rounded-2xl bg-[#FFF5E4] border-1.5 border-[#F4C886] px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Pencil className="h-4 w-4 text-[#B5650D] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-[#3D261C] truncate">
+                正在修改「{editingOrder.dinerName}的点单」
+              </div>
+              <div className="text-[10px] font-bold text-[#9A6842] truncate">
+                {cartCount === 0
+                  ? '至少选 1 道菜，或点右侧退出编辑'
+                  : `${formattedMealTime} · 直接点菜加减后点下方保存`}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              cancelEditingOrder();
+              onGoOrders();
+            }}
+            className="shrink-0 rounded-xl bg-white border border-[#EED3A7] px-2.5 py-1.5 text-[11px] font-extrabold text-[#7D6354] cursor-pointer active:scale-95"
+          >
+            退出编辑
+          </button>
+        </div>
+      )}
 
       {/* 左侧悬浮分类侧边栏 + 右侧菜品流（点单外卖风格） */}
       <div
@@ -537,7 +629,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-[#FFF9F1]">
-                  已选 {cart.length} 道菜（{cartCount} 份）
+                  {editingOrder ? '修改中 · ' : ''}已选 {cart.length} 道菜（{cartCount} 份）
                 </div>
                 <div className="text-[11px] text-[#E6CEBE] truncate">{cartSummaryNames}</div>
               </div>
@@ -548,7 +640,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
               onClick={() => setShowCheckout(true)}
               className="shrink-0 rounded-full bg-[#D9534F] hover:bg-[#C43E3A] px-4 py-2.5 text-xs font-extrabold text-white cursor-pointer active:scale-95"
             >
-              选好了
+              {editingOrder ? '确认修改' : '选好了'}
             </button>
           </div>
         </div>
@@ -740,19 +832,35 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-[#3D261C]">确认点菜单</h3>
+              <h3 className="text-lg font-extrabold text-[#3D261C]">
+                {editingOrder ? `修改 ${editingOrder.dinerName} 的点单` : '确认点菜单'}
+              </h3>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearCart();
-                    setShowCheckout(false);
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#9A7F6E] hover:text-[#D9534F] cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  清空
-                </button>
+                {editingOrder ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCheckout(false);
+                      cancelEditingOrder();
+                      onGoOrders();
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#9A7F6E] hover:text-[#D9534F] cursor-pointer"
+                  >
+                    退出编辑
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCart();
+                      setShowCheckout(false);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#9A7F6E] hover:text-[#D9534F] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    清空
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowCheckout(false)}
@@ -921,10 +1029,18 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : editingOrder ? (
+                <Save className="h-4 w-4" />
               ) : (
                 <Send className="h-4 w-4" />
               )}
-              {submitting ? '正在提交并通知饼饼...' : '确认下单并通知饼饼'}
+              {submitting
+                ? editingOrder
+                  ? '正在保存修改并通知...'
+                  : '正在提交并通知饼饼...'
+                : editingOrder
+                  ? '保存修改并通知饼饼'
+                  : '确认下单并通知饼饼'}
             </button>
           </div>
         </div>

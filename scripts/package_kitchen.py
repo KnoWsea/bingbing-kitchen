@@ -350,10 +350,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "更新链路全面提速 · 多节点并发竞速与瘦身",
+        "releaseTitle": "编辑订单自动跳回点菜页，直接用大菜单加减菜",
         "releaseNotes": [
-            "检查更新升级为多节点并发竞速（约 0.5 秒出结果），移除已失效慢节点，接入 4 条国内高速加速线路",
-            "菜品与萌宠图包无损观感瘦身 60%+，后续热更新秒级下载完成",
+            "在订单页点击「编辑」后自动携带原菜品、日历时间、口味和留言跳回点菜主页面，在完整菜单里自由加减菜",
+            "点底部「确认修改 → 保存修改并通知饼饼」后自动同步云端并回到订单页",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,

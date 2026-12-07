@@ -86,6 +86,9 @@ interface KitchenContextValue {
   addToCart: (dishId: string, delta?: number) => void;
   setCartItems: (items: CartItem[]) => void;
   clearCart: () => void;
+  editingOrder: KitchenOrder | null;
+  startEditingOrder: (order: KitchenOrder) => void;
+  cancelEditingOrder: () => void;
   submitOrder: (params: {
     dinerName: string;
     mealTime: string;
@@ -140,6 +143,11 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<KitchenDownloadProgress | null>(null);
+
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const savedCartBeforeEditRef = useRef<CartItem[] | null>(null);
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
 
   const dismissedUpdateVerRef = useRef<string>('');
   const lastUpdateCheckRef = useRef<number>(0);
@@ -450,6 +458,31 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const editingOrder = useMemo(
+    () => (editingOrderId ? (cloudState.orders ?? []).find((o) => o.id === editingOrderId) ?? null : null),
+    [editingOrderId, cloudState.orders]
+  );
+
+  const startEditingOrder = useCallback((order: KitchenOrder) => {
+    if (!editingOrderId) {
+      savedCartBeforeEditRef.current = cartRef.current;
+    }
+    const nextCart: CartItem[] = order.items.map((i) => ({ dishId: i.dishId, qty: i.qty }));
+    setCart(nextCart);
+    writeJson(LS_KEYS.CART, nextCart);
+    setEditingOrderId(order.id);
+    showToast(`正在编辑「${order.dinerName}的点单」，直接加减菜即可`);
+  }, [editingOrderId, showToast]);
+
+  const cancelEditingOrder = useCallback(() => {
+    setEditingOrderId(null);
+    const restored = savedCartBeforeEditRef.current ?? [];
+    savedCartBeforeEditRef.current = null;
+    setCart(restored);
+    writeJson(LS_KEYS.CART, restored);
+    showToast('已退出订单编辑');
+  }, [showToast]);
+
   const editOrder = useCallback(
     async (
       orderId: string,
@@ -481,6 +514,11 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ),
       };
       persistState(nextState);
+      setEditingOrderId(null);
+      const restored = savedCartBeforeEditRef.current ?? [];
+      savedCartBeforeEditRef.current = null;
+      setCart(restored);
+      writeJson(LS_KEYS.CART, restored);
 
       const cloudRes = await pushStateToCloud(
         nextState,
@@ -661,6 +699,9 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addToCart,
         setCartItems,
         clearCart,
+        editingOrder,
+        startEditingOrder,
+        cancelEditingOrder,
         submitOrder,
         editOrder,
         cancelOrder,
