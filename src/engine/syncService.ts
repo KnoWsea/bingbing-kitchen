@@ -52,9 +52,13 @@ export function mergeCloudStates(
 ): KitchenCloudState {
   if (!remote) return local;
 
-  // 合并订单：同 ID 取 updatedAt 更新的一份（确保接单状态与 Hermes 通知时间戳不丢失）
+  // 合并订单：尊重云端/本地最新清空水位线 clearedBefore，同 ID 取 updatedAt 更新的一份
+  const clearedBefore = Math.max(local.clearedBefore ?? 0, remote.clearedBefore ?? 0);
   const orderMap = new Map<string, KitchenOrder>();
   for (const o of [...(remote.orders ?? []), ...(local.orders ?? [])]) {
+    if (clearedBefore > 0 && (o.createdAt ?? 0) < clearedBefore) {
+      continue;
+    }
     const prev = orderMap.get(o.id);
     if (!prev) {
       orderMap.set(o.id, o);
@@ -96,6 +100,7 @@ export function mergeCloudStates(
   return {
     version: 1,
     updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0, Date.now()),
+    ...(clearedBefore > 0 ? { clearedBefore } : {}),
     orders: mergedOrders,
     soldOutIds,
     customDishes: Array.from(dishMap.values()),

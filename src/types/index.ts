@@ -81,6 +81,8 @@ export interface CloudSyncConfig {
 export interface KitchenCloudState {
   version: number;
   updatedAt: number;
+  /** 清空历史订单水位线：早于该时间戳的本地缓存旧订单会被自动清除，避免多设备复活 */
+  clearedBefore?: number;
   orders: KitchenOrder[];
   soldOutIds: string[];
   customDishes: Dish[];
