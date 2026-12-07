@@ -17,7 +17,7 @@ export interface CartItem {
   qty: number;
 }
 
-export type OrderStatus = 'pending' | 'accepted' | 'cooking' | 'ready';
+export type OrderStatus = 'pending' | 'accepted' | 'cooking' | 'ready' | 'cancelled';
 
 export interface OrderDishSnapshot {
   dishId: string;
@@ -39,6 +39,10 @@ export interface KitchenOrder {
   updatedAt: number;
   /** 标记本机 Hermes 微信桥接是否已转发通知 */
   hermesNotifiedAt?: number;
+  /** 取消时间戳 */
+  cancelledAt?: number;
+  /** 标记本机 Hermes 微信桥接是否已转发取消通知 */
+  hermesCancelNotifiedAt?: number;
 }
 
 export type WechatPushProvider = 'none' | 'pushplus' | 'wxpusher' | 'serverchan';

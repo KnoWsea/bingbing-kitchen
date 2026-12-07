@@ -6,13 +6,14 @@ r"""
   1. 自动读取本机 Hermes 默认 Profile 已扫码登录的微信 iLink Bot 凭据与会话 token
      (C:\Users\admin\AppData\Local\hermes\weixin\accounts\)
   2. 轮询 GitHub 私有订单仓 KnoWsea/bingbing-kitchen-orders 中的 kitchen-state.json
-  3. 发现尚未通知的订单 -> 立刻通过 Hermes 默认微信 Bot 给饼饼发私信提醒，并在本地状态记录去重
-     (也会回写 hermesNotifiedAt 到云端，确保跨重启永不重复打扰)
+  3. 发现新订单或取消订单 -> 立刻通过 Hermes 默认微信 Bot 给饼饼发私信提醒，并在本地+云端记录去重
+  4. 内置单实例文件锁 (C:\Users\admin\AppData\Local\CPA-Stack\watchdog\kitchen-bridge.lock)，
+     已接入 startCpaHermes 开机启动任务与 CPA-SSH-Watchdog 每 5 分钟保活巡检，绝不会重复多开！
 
 用法:
   - 发送一条测试微信消息验证 Hermes 通道连通:
       python -X utf8 C:\Users\admin\bingbing-kitchen\scripts\hermes_order_bridge.py --test
-  - 单次检查新订单（适合接入 Hermes Cron 定时任务）:
+  - 单次检查新订单/取消订单:
       python -X utf8 C:\Users\admin\bingbing-kitchen\scripts\hermes_order_bridge.py --once
   - 后台常驻实时监听（每 15 秒轮询一次，默认）:
       python -X utf8 C:\Users\admin\bingbing-kitchen\scripts\hermes_order_bridge.py --interval 15
@@ -21,34 +22,112 @@ import argparse
 import base64
 import datetime
 import json
+import logging
+from logging.handlers import RotatingFileHandler
+import msvcrt
 import os
+from pathlib import Path
 import secrets
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
 
-HERMES_HOME = os.environ.get("HERMES_HOME") or r"C:\Users\admin\AppData\Local\hermes"
+USER_HOME = Path(r"C:\Users\admin")
+HERMES_HOME = os.environ.get("HERMES_HOME") or str(USER_HOME / "AppData" / "Local" / "hermes")
 ORDER_REPO = os.environ.get("KITCHEN_ORDER_REPO") or "KnoWsea/bingbing-kitchen-orders"
 STATE_FILE = "kitchen-state.json"
 LOCAL_SEEN_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".hermes_notified_orders.json")
 KITCHEN_URL = "https://knowsea.github.io/bingbing-kitchen/app/"
 
+WATCHDOG_DIR = USER_HOME / "AppData" / "Local" / "CPA-Stack" / "watchdog"
+LOG_DIR = USER_HOME / "AppData" / "Local" / "CPA-Stack" / "logs"
+LOCK_FILE = WATCHDOG_DIR / "kitchen-bridge.lock"
+LOG_FILE = LOG_DIR / "kitchen-bridge.log"
+
 ILINK_APP_ID = "bot"
 CHANNEL_VERSION = "2.2.0"
 ILINK_CLIENT_VERSION = str((2 << 16) | (2 << 8) | 0)
+
+LOGGER = logging.getLogger("kitchen-bridge")
+
+
+def setup_logging():
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    if not LOGGER.handlers:
+        fh = RotatingFileHandler(LOG_FILE, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+        fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        LOGGER.addHandler(fh)
+        if sys.stdout and getattr(sys.stdout, "name", "") != os.devnull:
+            sh = logging.StreamHandler(sys.stdout)
+            sh.setFormatter(logging.Formatter("%(message)s"))
+            LOGGER.addHandler(sh)
+        LOGGER.setLevel(logging.INFO)
+
+
+def acquire_singleton_lock():
+    """跨计划任务/开机自启的独占文件锁，确保本机永远只运行一个桥接进程"""
+    WATCHDOG_DIR.mkdir(parents=True, exist_ok=True)
+    handle = LOCK_FILE.open("a+b")
+    handle.seek(0, 2)
+    if handle.tell() == 0:
+        handle.write(b"0")
+        handle.flush()
+    handle.seek(0)
+    try:
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        handle.close()
+        return None
+    try:
+        meta = WATCHDOG_DIR / "kitchen-bridge.json"
+        meta.write_text(
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "started_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                    "repo": ORDER_REPO,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+    return handle
 
 
 def get_github_token() -> str:
     env_tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if env_tok and env_tok.strip():
         return env_tok.strip()
+
+    env = os.environ.copy()
+    git_dirs = [
+        r"C:\Program Files\Git\cmd",
+        r"C:\Program Files\Git\mingw64\bin",
+        r"C:\Program Files (x86)\Git\cmd",
+    ]
+    env["PATH"] = os.pathsep.join([d for d in git_dirs if os.path.isdir(d)] + [env.get("PATH", "")])
+    env.setdefault("USERPROFILE", str(USER_HOME))
+    env.setdefault("HOME", str(USER_HOME))
+
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     proc = subprocess.run(
         ["git", "credential", "fill"],
         input="protocol=https\nhost=github.com\n\n",
         text=True,
         capture_output=True,
+        env=env,
+        creationflags=creationflags,
+        timeout=15,
     )
     for line in proc.stdout.splitlines():
         if line.startswith("password="):
@@ -82,7 +161,6 @@ def load_hermes_weixin_account():
         with open(ctx_path, "r", encoding="utf-8-sig") as f:
             ctx_map = json.load(f)
 
-    # 优先取 WEIXIN_HOME_CHANNEL / acc['user_id']，否则取 context-tokens 里的第一个联系人（即你自己）
     target_user = (
         os.environ.get("WEIXIN_HOME_CHANNEL")
         or acc.get("user_id")
@@ -160,22 +238,54 @@ def format_order_message(order: dict) -> str:
     note = (order.get("note") or "").strip()
     if note:
         lines.append(f"给大厨留言：{note}")
-    lines.append(f"点开接单：{KITCHEN_URL}")
+    lines.append(f"打开小厨房：{KITCHEN_URL}")
     return "\n".join(lines)
 
 
-def load_seen_ids() -> set:
+def format_cancel_message(order: dict) -> str:
+    ts = order.get("cancelledAt") or order.get("updatedAt") or int(time.time() * 1000)
+    dt_str = datetime.datetime.fromtimestamp(ts / 1000.0).strftime("%m-%d %H:%M")
+    items = order.get("items") or []
+    dish_summary = "、".join(
+        f"{it.get('name')}×{it.get('qty', 1)}" if int(it.get("qty") or 1) > 1 else str(it.get("name"))
+        for it in items
+    )
+    lines = [
+        "❌ 【饼饼小厨房 · 订单已取消】",
+        f"点菜人：{order.get('dinerName', '老丢丢')}",
+        f"原用餐时间：{order.get('mealTime', '今晚吃')}",
+        f"取消时间：{dt_str}",
+        f"原菜品：{dish_summary}",
+        "大厨不用准备这单啦～",
+    ]
+    return "\n".join(lines)
+
+
+def load_seen_state() -> tuple[set, set]:
     if not os.path.exists(LOCAL_SEEN_PATH):
-        return set()
+        return set(), set()
     try:
-        return set(json.load(open(LOCAL_SEEN_PATH, "r", encoding="utf-8")))
+        raw = json.load(open(LOCAL_SEEN_PATH, "r", encoding="utf-8"))
+        if isinstance(raw, list):
+            return set(raw), set()
+        if isinstance(raw, dict):
+            return set(raw.get("notified") or []), set(raw.get("cancelled") or [])
     except Exception:
-        return set()
+        pass
+    return set(), set()
 
 
-def save_seen_ids(seen: set):
+def save_seen_state(seen_notified: set, seen_cancelled: set):
     with open(LOCAL_SEEN_PATH, "w", encoding="utf-8") as f:
-        json.dump(sorted(seen), f, ensure_ascii=False, indent=2)
+        json.dump(
+            {
+                "notified": sorted(seen_notified),
+                "cancelled": sorted(seen_cancelled),
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
 
 
 def fetch_cloud_state(gh_token: str):
@@ -229,46 +339,71 @@ def check_once(gh_token: str) -> int:
     if not state or not state.get("orders"):
         return 0
 
-    seen = load_seen_ids()
+    seen_notified, seen_cancelled = load_seen_state()
     wx = None
     notified_now = 0
     changed = False
 
-    # 从旧到新依次通知
     for order in reversed(state["orders"]):
         oid = order.get("id")
-        if not oid or oid in seen or order.get("hermesNotifiedAt"):
+        if not oid:
             continue
-        if order.get("status") == "ready":
-            seen.add(oid)
+
+        status = order.get("status")
+
+        # 1. 取消订单通知（即使原订单已通知过，取消也会单独补发一条微信提醒）
+        if status == "cancelled":
+            seen_notified.add(oid)
+            if oid in seen_cancelled or order.get("hermesCancelNotifiedAt"):
+                continue
+            if wx is None:
+                wx = load_hermes_weixin_account()
+            resp = send_hermes_weixin_text(wx, format_cancel_message(order))
+            ret = resp.get("ret", 0)
+            errcode = resp.get("errcode", 0)
+            if ret in (0, None) and errcode in (0, None):
+                order["hermesCancelNotifiedAt"] = int(time.time() * 1000)
+                seen_cancelled.add(oid)
+                changed = True
+                notified_now += 1
+                LOGGER.info("[CANCEL SENT] 订单 %s (%s) 取消已通过 Hermes 微信通知饼饼！", oid, order.get("dinerName"))
+            else:
+                LOGGER.warning("[WARN] 取消微信推送返回异常: %s", resp)
+            continue
+
+        # 2. 新订单通知
+        if oid in seen_notified or order.get("hermesNotifiedAt"):
+            continue
+        if status == "ready":
+            seen_notified.add(oid)
             continue
 
         if wx is None:
             wx = load_hermes_weixin_account()
-        text = format_order_message(order)
-        resp = send_hermes_weixin_text(wx, text)
+        resp = send_hermes_weixin_text(wx, format_order_message(order))
         ret = resp.get("ret", 0)
         errcode = resp.get("errcode", 0)
         if ret in (0, None) and errcode in (0, None):
             order["hermesNotifiedAt"] = int(time.time() * 1000)
-            seen.add(oid)
+            seen_notified.add(oid)
             changed = True
             notified_now += 1
-            print(f"[SENT] 订单 {oid} ({order.get('dinerName')}) 已通过 Hermes 微信通知饼饼！")
+            LOGGER.info("[SENT] 订单 %s (%s) 已通过 Hermes 微信通知饼饼！", oid, order.get("dinerName"))
         else:
-            print(f"[WARN] 微信推送返回异常: {resp}（若提示 session not ready，请先在微信给 Hermes 发任意一句话激活会话）")
+            LOGGER.warning("[WARN] 微信推送返回异常: %s（若提示 session not ready，请先在微信给 Hermes 发任意一句话激活会话）", resp)
 
     if changed:
-        save_seen_ids(seen)
+        save_seen_state(seen_notified, seen_cancelled)
         if sha:
             try:
                 push_cloud_state(gh_token, state, sha)
             except Exception as err:
-                print(f"[WARN] 回写云端通知状态失败（本地已记录防重复）: {err}")
+                LOGGER.warning("[WARN] 回写云端通知状态失败（本地已记录防重复）: %s", err)
     return notified_now
 
 
 def main():
+    setup_logging()
     parser = argparse.ArgumentParser(description="饼饼小厨房 -> Hermes 默认微信 Bot 订单提醒桥接")
     parser.add_argument("--test", action="store_true", help="立即发送一条测试微信消息确认连通")
     parser.add_argument("--once", action="store_true", help="仅检查一次新订单后退出")
@@ -279,24 +414,39 @@ def main():
         wx = load_hermes_weixin_account()
         resp = send_hermes_weixin_text(
             wx,
-            "🍳 【饼饼小厨房 · Hermes 微信通知测试成功！】\n以后老丢丢在点菜 App 下单，这里就会第一时间把菜品和备注发到你微信啦~",
+            "🍳 【饼饼小厨房 · Hermes 微信通知测试成功！】\n以后老丢丢在点菜 App 下单或取消订单，这里都会第一时间通知你啦~",
         )
-        print("Hermes 微信测试发送返回:", resp)
+        LOGGER.info("Hermes 微信测试发送返回: %s", resp)
         return
 
-    gh_token = get_github_token()
     if args.once:
+        gh_token = get_github_token()
         n = check_once(gh_token)
-        print(f"单次检查完成，新通知 {n} 条订单。")
+        LOGGER.info("单次检查完成，新通知 %d 条订单事件。", n)
         return
 
-    print(f"🍳 饼饼小厨房 Hermes 微信桥接已启动 | 监听 {ORDER_REPO}（每 {args.interval}s）...")
-    while True:
+    lock_handle = acquire_singleton_lock()
+    if lock_handle is None:
+        LOGGER.info("桥接守护进程已在运行中，本次跳过重复启动。")
+        return
+
+    LOGGER.info("🍳 饼饼小厨房 Hermes 微信桥接已启动 (pid=%d) | 监听 %s（每 %ds）...", os.getpid(), ORDER_REPO, args.interval)
+    gh_token = None
+    try:
+        while True:
+            try:
+                if not gh_token:
+                    gh_token = get_github_token()
+                check_once(gh_token)
+            except Exception as err:
+                LOGGER.warning("[ERR] 轮询异常: %s", err)
+                gh_token = None
+            time.sleep(max(5, args.interval))
+    finally:
         try:
-            check_once(gh_token)
-        except Exception as err:
-            print(f"[ERR] 轮询异常: {err}")
-        time.sleep(max(5, args.interval))
+            lock_handle.close()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

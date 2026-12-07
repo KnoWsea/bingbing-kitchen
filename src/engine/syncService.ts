@@ -22,12 +22,28 @@ function base64ToUtf8(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-function apiHeaders(token: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${token.trim()}`,
+export function normalizeRepoSlug(raw: string): string {
+  const cleaned = (raw || '')
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  return cleaned || DEFAULT_ORDER_REPO;
+}
+
+export function cleanToken(raw: string): string {
+  return (raw || '').replace(/[\s"'“”‘’]+/g, '').trim();
+}
+
+function apiHeaders(token: string, hasBody = false): Record<string, string> {
+  const h: Record<string, string> = {
+    Authorization: `Bearer ${cleanToken(token)}`,
     Accept: 'application/vnd.github+json',
-    'Content-Type': 'application/json',
   };
+  if (hasBody) {
+    h['Content-Type'] = 'application/json';
+  }
+  return h;
 }
 
 export function mergeCloudStates(
@@ -48,6 +64,8 @@ export function mergeCloudStates(
       orderMap.set(o.id, {
         ...newer,
         hermesNotifiedAt: newer.hermesNotifiedAt ?? older.hermesNotifiedAt,
+        cancelledAt: newer.cancelledAt ?? older.cancelledAt,
+        hermesCancelNotifiedAt: newer.hermesCancelNotifiedAt ?? older.hermesCancelNotifiedAt,
       });
     }
   }
@@ -77,9 +95,9 @@ export function mergeCloudStates(
 export async function fetchKitchenCloudState(
   cfg: CloudSyncConfig
 ): Promise<{ state: KitchenCloudState | null; sha: string | null }> {
-  const repo = cfg.repo.trim() || DEFAULT_ORDER_REPO;
+  const repo = normalizeRepoSlug(cfg.repo);
   const url = `https://api.github.com/repos/${repo}/contents/${STATE_FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`;
-  const res = await fetch(url, { headers: apiHeaders(cfg.token), cache: 'no-store' });
+  const res = await fetch(url, { headers: apiHeaders(cfg.token, false), cache: 'no-store' });
   if (res.status === 404) {
     return { state: null, sha: null };
   }
@@ -97,7 +115,7 @@ export async function pushKitchenCloudState(
   localState: KitchenCloudState,
   commitMessage = 'kitchen: sync order state'
 ): Promise<KitchenCloudState> {
-  const repo = cfg.repo.trim() || DEFAULT_ORDER_REPO;
+  const repo = normalizeRepoSlug(cfg.repo);
   const url = `https://api.github.com/repos/${repo}/contents/${STATE_FILE_PATH}`;
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -112,7 +130,7 @@ export async function pushKitchenCloudState(
 
     const putRes = await fetch(url, {
       method: 'PUT',
-      headers: apiHeaders(cfg.token),
+      headers: apiHeaders(cfg.token, true),
       body: JSON.stringify(body),
     });
     if (putRes.ok) {
@@ -127,13 +145,38 @@ export async function pushKitchenCloudState(
 }
 
 export async function verifyKitchenRepoAccess(cfg: CloudSyncConfig): Promise<string> {
-  const repo = cfg.repo.trim() || DEFAULT_ORDER_REPO;
-  const res = await fetch(`https://api.github.com/repos/${repo}`, {
-    headers: apiHeaders(cfg.token),
-    cache: 'no-store',
-  });
+  const repo = normalizeRepoSlug(cfg.repo);
+  const tok = cleanToken(cfg.token);
+  if (!tok) {
+    throw new Error('请先粘贴 GitHub Token');
+  }
+  if (!/^(github_pat_|ghp_|gho_|ghu_|ghs_)/i.test(tok)) {
+    throw new Error('这里需要填 GitHub Token（github_pat_ 或 ghp_ 开头），不能填 PushPlus Token');
+  }
+  let res: Response;
+  try {
+    res = await fetch(`https://api.github.com/repos/${repo}`, {
+      headers: apiHeaders(tok, false),
+      cache: 'no-store',
+    });
+  } catch {
+    throw new Error('连不上 GitHub API，请检查手机网络后重试');
+  }
+  if (res.status === 401) {
+    throw new Error('GitHub Token 无效或已过期（HTTP 401），请重新复制完整 Token');
+  }
+  if (res.status === 404) {
+    throw new Error(`无权访问 ${repo}（HTTP 404）：请确认该 Token 勾选的是 bingbing-kitchen-orders 仓`);
+  }
+  if (res.status === 403) {
+    throw new Error('Token 权限不足（HTTP 403）：请给 Contents 开启 Read and write');
+  }
   if (!res.ok) {
-    throw new Error(`无法访问云订单仓库 ${repo} (HTTP ${res.status})`);
+    throw new Error(`无法访问订单仓 ${repo}（HTTP ${res.status}）`);
+  }
+  const info = (await res.json().catch(() => null)) as { permissions?: { push?: boolean } } | null;
+  if (info?.permissions && info.permissions.push === false) {
+    throw new Error('该 Token 仅有只读权限，请将 Contents 改为 Read and write');
   }
   return repo;
 }

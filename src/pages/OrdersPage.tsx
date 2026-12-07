@@ -1,71 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  CheckCircle2,
-  ChefHat,
-  Clock,
+  Ban,
+  CalendarDays,
   Copy,
-  Flame,
+  Loader2,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
-import { PetMascot, type KitchenPetVariant } from '../components/PetMascot';
+import { PetMascot } from '../components/PetMascot';
 import { buildOrderWechatText, formatOrderTime } from '../engine/notifyService';
 import { useKitchen } from '../store/useKitchenStore';
-import type { KitchenOrder, OrderStatus } from '../types';
+import type { KitchenOrder } from '../types';
 
 interface OrdersPageProps {
   onGoMenu: () => void;
 }
-
-const STATUS_META: Record<
-  OrderStatus,
-  {
-    label: string;
-    badgeClass: string;
-    icon: React.ReactNode;
-    pet: KitchenPetVariant;
-    petLine: string;
-    next?: OrderStatus;
-    nextLabel?: string;
-  }
-> = {
-  pending: {
-    label: '等大厨接单',
-    badgeClass: 'bg-[#FFF5E4] text-[#B5650D] border border-[#F5DFBA]',
-    icon: <Clock className="h-3.5 w-3.5" />,
-    pet: 'jiuyue',
-    petLine: '九月大爷已举好叉子坐等接单…',
-    next: 'accepted',
-    nextLabel: '大厨接单',
-  },
-  accepted: {
-    label: '饼饼已接单',
-    badgeClass: 'bg-[#EEF5FF] text-[#2F6FD0] border border-[#C6DDFC]',
-    icon: <ChefHat className="h-3.5 w-3.5" />,
-    pet: 'gaogao',
-    petLine: '搞搞副厨戴好厨师帽，准备洗菜备料啦！',
-    next: 'cooking',
-    nextLabel: '开始做菜',
-  },
-  cooking: {
-    label: '后厨热炒中',
-    badgeClass: 'bg-[#FFF0ED] text-[#C43E3A] border border-[#F8C6BF]',
-    icon: <Flame className="h-3.5 w-3.5" />,
-    pet: 'gaogao',
-    petLine: '锅气飘香！搞搞在一旁开心递勺子～',
-    next: 'ready',
-    nextLabel: '上菜开饭',
-  },
-  ready: {
-    label: '开饭啦！',
-    badgeClass: 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]',
-    icon: <CheckCircle2 className="h-3.5 w-3.5" />,
-    pet: 'celebrate',
-    petLine: '开饭啦！搞搞和九月宣布准时干饭！',
-  },
-};
-
-const STEPS: OrderStatus[] = ['pending', 'accepted', 'cooking', 'ready'];
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -97,24 +46,38 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
     syncConfig,
     syncing,
     syncNow,
-    updateOrderStatus,
+    cancelOrder,
     reorderFromOrder,
     showToast,
   } = useKitchen();
 
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
   const handleCopy = async (order: KitchenOrder) => {
     const ok = await copyText(buildOrderWechatText(order));
-    showToast(ok ? '已复制点菜单，可粘到微信发送' : '复制失败');
+    showToast(ok ? '已复制点菜单' : '复制失败');
+  };
+
+  const handleConfirmCancel = async (orderId: string) => {
+    if (cancellingId) return;
+    setCancellingId(orderId);
+    try {
+      await cancelOrder(orderId);
+      setConfirmCancelId(null);
+    } finally {
+      setCancellingId(null);
+    }
   };
 
   return (
     <div className="mx-auto max-w-md md:max-w-3xl lg:max-w-4xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-10 space-y-4">
       <header className="bistro-card p-4 flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-extrabold text-[#3D261C]">点单记录与接单看板</h1>
+          <h1 className="text-lg font-extrabold text-[#3D261C]">我的点单记录</h1>
           <p className="text-xs font-bold text-[#7D6354] mt-0.5">
-            共 {orders.length} 笔点单
-            {syncConfig ? ' · 已连云端双向同步' : ' · 仅本地保存'}
+            共 {orders.length} 笔
+            {syncConfig ? ' · 已云同步' : ' · 本地记录'}
           </p>
         </div>
 
@@ -132,9 +95,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
       {orders.length === 0 ? (
         <div className="bistro-card p-8 text-center space-y-3">
           <PetMascot variant="stretch" className="mx-auto h-28 w-28" />
-          <div className="text-sm font-extrabold text-[#3D261C]">九月先伸个大懒腰，等你点菜开饭～</div>
+          <div className="text-sm font-extrabold text-[#3D261C]">还没有点单记录～</div>
           <p className="text-xs font-semibold text-[#8C705F]">
-            还没有点单记录，去菜单里挑几道想吃的，或者让搞搞摇一摇「今天吃啥」吧
+            去菜单挑几道想吃的，下单后会自动发微信通知大厨
           </p>
           <button
             type="button"
@@ -147,75 +110,46 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
       ) : (
         <div className="space-y-3.5">
           {orders.map((order) => {
-            const meta = STATUS_META[order.status] ?? STATUS_META.pending;
-            const currentStepIdx = STEPS.indexOf(order.status);
+            const isCancelled = order.status === 'cancelled';
+            const totalQty = order.items.reduce((sum, i) => sum + i.qty, 0);
+            const isConfirming = confirmCancelId === order.id;
+            const isCancelling = cancellingId === order.id;
+
             return (
-              <article key={order.id} className="bistro-card p-4 space-y-3">
+              <article
+                key={order.id}
+                className={`bistro-card p-4 space-y-3 transition-opacity ${
+                  isCancelled ? 'opacity-65 bg-[#FCF8F3]' : ''
+                }`}
+              >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-0.5 min-w-0">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-extrabold text-[#3D261C]">
+                      <span
+                        className={`text-sm font-extrabold ${
+                          isCancelled ? 'text-[#8C705F] line-through' : 'text-[#3D261C]'
+                        }`}
+                      >
                         {order.dinerName} 的点单
                       </span>
-                      <span className="rounded-lg bg-[#FFF5E4] px-2 py-0.5 text-[11px] font-bold text-[#B5650D]">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#FFF5E4] border border-[#F5DFBA] px-2 py-0.5 text-[11px] font-bold text-[#B5650D]">
+                        <CalendarDays className="h-3 w-3 shrink-0" />
                         {order.mealTime}
                       </span>
                     </div>
                     <div className="text-[11px] font-semibold text-[#9A7F6E] tabular-nums">
-                      下单于 {formatOrderTime(order.createdAt)}
-                      {order.hermesNotifiedAt ? ' · 已微信通知大厨' : ''}
+                      下单于 {formatOrderTime(order.createdAt)} · 共 {order.items.length} 道（{totalQty} 份）
+                      {isCancelled && order.cancelledAt
+                        ? ` · 已于 ${formatOrderTime(order.cancelledAt)} 取消`
+                        : ''}
                     </div>
                   </div>
 
-                  <span
-                    className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${meta.badgeClass}`}
-                  >
-                    {meta.icon}
-                    {meta.label}
-                  </span>
-                </div>
-
-                {/* 搞搞 & 九月 萌宠状态播报条（固定槽位宽度，任意姿势/状态切换零排版抖动） */}
-                <div className="flex items-center gap-2.5 rounded-2xl bg-[#FFF9F1] border border-[#F2E3D3] px-3 py-2">
-                  <div className="flex h-11 w-[64px] shrink-0 items-center justify-center">
-                    <PetMascot
-                      variant={meta.pet}
-                      seed={`${order.id}-${order.status}`}
-                      className={meta.pet === 'celebrate' ? 'h-11 w-[64px]' : 'h-11 w-11'}
-                    />
-                  </div>
-                  <span className="text-xs font-bold text-[#6F5546] leading-snug">
-                    {meta.petLine}
-                  </span>
-                </div>
-
-                {/* 4 步进度条 */}
-                <div className="grid grid-cols-4 gap-1.5 pt-0.5">
-                  {STEPS.map((st, idx) => {
-                    const reached = idx <= currentStepIdx;
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => void updateOrderStatus(order.id, st)}
-                        className={`rounded-xl py-1 text-[10px] font-extrabold text-center transition-colors cursor-pointer ${
-                          reached
-                            ? st === 'ready'
-                              ? 'bg-[#2E9E6B] text-white'
-                              : 'bg-[#D9534F] text-white'
-                            : 'bg-[#F6EDE3] text-[#9A7F6E] hover:bg-[#EFE0CF]'
-                        }`}
-                      >
-                        {st === 'pending'
-                          ? '已下单'
-                          : st === 'accepted'
-                            ? '已接单'
-                            : st === 'cooking'
-                              ? '做菜中'
-                              : '开饭啦'}
-                      </button>
-                    );
-                  })}
+                  {isCancelled && (
+                    <span className="shrink-0 rounded-full bg-[#EFE7DE] px-2.5 py-0.5 text-[11px] font-extrabold text-[#8C705F]">
+                      已取消
+                    </span>
+                  )}
                 </div>
 
                 {/* 菜品缩略清单 */}
@@ -264,7 +198,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F4E8DA]">
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F4E8DA] flex-wrap">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -272,7 +206,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
                       className="rounded-xl bg-[#FFF9F1] border border-[var(--border-soft)] px-2.5 py-1.5 text-[11px] font-bold text-[#5D4336] inline-flex items-center gap-1 cursor-pointer active:scale-95"
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      复制发微信
+                      复制
                     </button>
                     <button
                       type="button"
@@ -287,18 +221,43 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu }) => {
                     </button>
                   </div>
 
-                  {meta.next && meta.nextLabel && (
-                    <button
-                      type="button"
-                      onClick={() => void updateOrderStatus(order.id, meta.next!)}
-                      className={
-                        meta.next === 'ready'
-                          ? 'bistro-btn-success px-3.5 py-1.5 text-xs font-extrabold'
-                          : 'bistro-btn-primary px-3.5 py-1.5 text-xs font-extrabold'
-                      }
-                    >
-                      {meta.nextLabel}
-                    </button>
+                  {!isCancelled && (
+                    <div className="flex items-center gap-1.5">
+                      {isConfirming ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isCancelling}
+                            onClick={() => setConfirmCancelId(null)}
+                            className="rounded-xl bg-[#F5ECE2] px-2.5 py-1.5 text-[11px] font-bold text-[#6F5546] cursor-pointer"
+                          >
+                            点错了
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isCancelling}
+                            onClick={() => void handleConfirmCancel(order.id)}
+                            className="rounded-xl bg-[#D9534F] px-3 py-1.5 text-[11px] font-extrabold text-white inline-flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-60"
+                          >
+                            {isCancelling ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Ban className="h-3.5 w-3.5" />
+                            )}
+                            {isCancelling ? '取消中...' : '确认取消并通知'}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(order.id)}
+                          className="rounded-xl border border-[#F3C5C3] bg-[#FFF5F4] px-2.5 py-1.5 text-[11px] font-extrabold text-[#C43E3A] inline-flex items-center gap-1 cursor-pointer active:scale-95"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          取消订单
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </article>

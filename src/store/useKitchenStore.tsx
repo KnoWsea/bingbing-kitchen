@@ -2,9 +2,18 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { DEFAULT_DISHES } from '../data/menu';
 import {
   extractInviteFromLocation,
+  sendCloudWechatCancelPush,
   sendCloudWechatPush,
 } from '../engine/notifyService';
 import {
+  applyKitchenUpdate,
+  checkKitchenUpdateSilent,
+  KITCHEN_APP_VERSION,
+  type KitchenDownloadProgress,
+  type KitchenVersionManifest,
+} from '../engine/otaService';
+import {
+  cleanToken,
   DEFAULT_ORDER_REPO,
   fetchKitchenCloudState,
   mergeCloudStates,
@@ -92,6 +101,7 @@ interface KitchenContextValue {
     flavorTags: string[];
     note: string;
   }) => Promise<{ order: KitchenOrder; results: PushResult[] }>;
+  cancelOrder: (orderId: string) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   toggleSoldOut: (dishId: string) => Promise<void>;
   addCustomDish: (dish: { name: string; category: DishCategory; desc: string; spicy: 0 | 1 | 2 }) => Promise<void>;
@@ -100,6 +110,14 @@ interface KitchenContextValue {
   savePushConfig: (cfg: WechatPushConfig) => void;
   syncNow: (manual?: boolean) => Promise<void>;
   reorderFromOrder: (order: KitchenOrder) => void;
+  availableUpdate: KitchenVersionManifest | null;
+  showUpdateBanner: boolean;
+  checkingUpdate: boolean;
+  updatingApp: boolean;
+  updateProgress: KitchenDownloadProgress | null;
+  checkForUpdate: (manual?: boolean) => Promise<void>;
+  applyUpdateNow: () => Promise<void>;
+  dismissUpdateBanner: () => void;
 }
 
 const KitchenContext = createContext<KitchenContextValue | null>(null);
@@ -121,7 +139,14 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [availableUpdate, setAvailableUpdate] = useState<KitchenVersionManifest | null>(null);
+  const [showUpdateBanner, setShowUpdateBanner] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updatingApp, setUpdatingApp] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<KitchenDownloadProgress | null>(null);
 
+  const dismissedUpdateVerRef = useRef<string>('');
+  const lastUpdateCheckRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
   const cloudStateRef = useRef(cloudState);
   cloudStateRef.current = cloudState;
@@ -327,6 +352,111 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [dishes, cart, persistState, clearCart, updatePrefs, pushStateToCloud, pushConfig]
   );
 
+  const checkForUpdate = useCallback(
+    async (manual = false) => {
+      if (checkingUpdate) return;
+      setCheckingUpdate(true);
+      try {
+        const res = await checkKitchenUpdateSilent();
+        lastUpdateCheckRef.current = Date.now();
+        if (res.hasUpdate && res.manifest) {
+          setAvailableUpdate(res.manifest);
+          if (manual || dismissedUpdateVerRef.current !== res.remoteVersion) {
+            setShowUpdateBanner(true);
+          }
+          if (manual) {
+            showToast(`发现新版本 v${res.remoteVersion}，点顶部弹窗一键更新`);
+          }
+        } else if (manual) {
+          showToast(
+            res.manifest
+              ? `当前已是最新版本 v${KITCHEN_APP_VERSION}`
+              : '暂未连上更新源，请检查网络后重试'
+          );
+        }
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [checkingUpdate, showToast]
+  );
+
+  const applyUpdateNow = useCallback(async () => {
+    if (!availableUpdate || updatingApp) return;
+    setUpdatingApp(true);
+    setUpdateProgress(null);
+    try {
+      const res = await applyKitchenUpdate(availableUpdate, (p) => setUpdateProgress(p));
+      showToast(res.message);
+      if (res.updated) {
+        window.setTimeout(() => window.location.reload(), 900);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '更新失败，请稍后重试');
+    } finally {
+      setUpdatingApp(false);
+    }
+  }, [availableUpdate, updatingApp, showToast]);
+
+  const dismissUpdateBanner = useCallback(() => {
+    if (availableUpdate) {
+      dismissedUpdateVerRef.current = availableUpdate.bundleVersion || availableUpdate.appVersion;
+    }
+    setShowUpdateBanner(false);
+  }, [availableUpdate]);
+
+  // 启动 1.2 秒后静默检查新版本并自动弹窗，切回前台间隔 >10 分钟再次检查
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkForUpdate(false);
+    }, 1200);
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheckRef.current > 10 * 60_000) {
+        void checkForUpdate(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const cancelOrder = useCallback(
+    async (orderId: string) => {
+      const target = (cloudStateRef.current.orders ?? []).find((o) => o.id === orderId);
+      if (!target || target.status === 'cancelled') return;
+      const now = Date.now();
+      const cancelledOrder: KitchenOrder = {
+        ...target,
+        status: 'cancelled',
+        cancelledAt: now,
+        updatedAt: now,
+      };
+      const nextState: KitchenCloudState = {
+        ...cloudStateRef.current,
+        updatedAt: now,
+        orders: (cloudStateRef.current.orders ?? []).map((o) =>
+          o.id === orderId ? cancelledOrder : o
+        ),
+      };
+      persistState(nextState);
+
+      const [cloudRes, wechatRes] = await Promise.all([
+        pushStateToCloud(nextState, `order-cancel: ${cancelledOrder.dinerName} 取消了点单`),
+        sendCloudWechatCancelPush(pushConfig, cancelledOrder),
+      ]);
+
+      if (wechatRes.ok || cloudRes.ok) {
+        showToast('订单已取消，已通知饼饼！');
+      } else {
+        showToast('订单已在本地取消（未配置微信推送）');
+      }
+    },
+    [persistState, pushStateToCloud, pushConfig, showToast]
+  );
+
   const updateOrderStatus = useCallback(
     async (orderId: string, status: OrderStatus) => {
       const now = Date.now();
@@ -417,7 +547,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
       const verifiedRepo = await verifyKitchenRepoAccess(cfg);
-      const next = { repo: verifiedRepo, token: cfg.token.trim() };
+      const next = { repo: verifiedRepo, token: cleanToken(cfg.token) };
       setSyncConfig(next);
       writeJson(LS_KEYS.SYNC_CFG, next);
       const { state: remote } = await fetchKitchenCloudState(next);
@@ -469,6 +599,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCartItems,
         clearCart,
         submitOrder,
+        cancelOrder,
         updateOrderStatus,
         toggleSoldOut,
         addCustomDish,
@@ -477,6 +608,14 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         savePushConfig,
         syncNow,
         reorderFromOrder,
+        availableUpdate,
+        showUpdateBanner,
+        checkingUpdate,
+        updatingApp,
+        updateProgress,
+        checkForUpdate,
+        applyUpdateNow,
+        dismissUpdateBanner,
       }}
     >
       {children}

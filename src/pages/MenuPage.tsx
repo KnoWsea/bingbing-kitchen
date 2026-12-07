@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  CalendarDays,
   Check,
   CheckCircle2,
   Copy,
@@ -15,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { DISH_CATEGORIES, FLAVOR_TAGS, MEAL_TIME_PRESETS } from '../data/menu';
+import { DISH_CATEGORIES, FLAVOR_TAGS } from '../data/menu';
 import { PetMascot } from '../components/PetMascot';
 import { buildOrderWechatText } from '../engine/notifyService';
 import { useKitchen } from '../store/useKitchenStore';
@@ -40,6 +41,50 @@ const COMBO_PRESETS: RandomComboPreset[] = [
   { key: 'light', label: '清淡暖胃', sub: '1小荤 + 2素 + 1汤', recipe: { 小荤: 1, 素: 2, 汤: 1 } },
   { key: 'quick', label: '快手两菜', sub: '1小荤 + 1素', recipe: { 小荤: 1, 素: 1 } },
 ];
+
+const MEAL_PERIODS = ['早餐', '午餐', '晚餐', '夜宵'] as const;
+type MealPeriod = (typeof MEAL_PERIODS)[number];
+
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function toLocalIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysIso(offsetDays: number): string {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + offsetDays);
+  return toLocalIsoDate(d);
+}
+
+function getDefaultMealSlot(): { date: string; period: MealPeriod } {
+  const now = new Date();
+  const h = now.getHours();
+  if (h < 10) return { date: addDaysIso(0), period: '午餐' };
+  if (h < 20) return { date: addDaysIso(0), period: '晚餐' };
+  return { date: addDaysIso(1), period: '午餐' };
+}
+
+function formatCalendarMealTime(isoDate: string, period: MealPeriod): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return period;
+  const year = parseInt(m[1], 10);
+  const month = parseInt(m[2], 10);
+  const day = parseInt(m[3], 10);
+  const picked = new Date(year, month - 1, day, 12, 0, 0);
+  const weekday = WEEKDAYS[picked.getDay()];
+
+  const today = addDaysIso(0);
+  const tomorrow = addDaysIso(1);
+  const afterTomorrow = addDaysIso(2);
+  const rel =
+    isoDate === today ? '今天·' : isoDate === tomorrow ? '明天·' : isoDate === afterTomorrow ? '后天·' : '';
+  return `${month}月${day}日 (${rel}${weekday}) ${period}`;
+}
 
 async function copyToClipboard(text: string): Promise<boolean> {
   try {
@@ -89,13 +134,19 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
   const [activeComboKey, setActiveComboKey] = useState<string>('duo');
   const [pickedCombo, setPickedCombo] = useState<Dish[]>([]);
 
-  // 下单结算抽屉
+  // 下单结算抽屉（支持日历选日期 + 餐次）
   const [showCheckout, setShowCheckout] = useState(false);
   const [dinerName, setDinerName] = useState(prefs.dinerName || '老丢丢');
-  const [mealTime, setMealTime] = useState('今晚吃');
+  const [mealDate, setMealDate] = useState<string>(() => getDefaultMealSlot().date);
+  const [mealPeriod, setMealPeriod] = useState<MealPeriod>(() => getDefaultMealSlot().period);
   const [selectedFlavors, setSelectedFlavors] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const formattedMealTime = useMemo(
+    () => formatCalendarMealTime(mealDate, mealPeriod),
+    [mealDate, mealPeriod]
+  );
 
   // 下单成功回执弹窗
   const [receipt, setReceipt] = useState<{ order: KitchenOrder; results: PushResult[] } | null>(null);
@@ -188,7 +239,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
     try {
       const res = await submitOrder({
         dinerName: dinerName.trim() || '老丢丢',
-        mealTime: mealTime.trim() || '今晚吃',
+        mealTime: formattedMealTime,
         flavorTags: selectedFlavors,
         note,
       });
@@ -752,45 +803,81 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
               })}
             </div>
 
-            {/* 点菜人 + 用餐时间 */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="space-y-1">
-                <span className="text-xs font-extrabold text-[#5D4336]">点菜人</span>
-                <input
-                  type="text"
-                  value={dinerName}
-                  onChange={(e) => setDinerName(e.target.value)}
-                  placeholder="老丢丢"
-                  className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-extrabold text-[#5D4336]">什么时候吃</span>
-                <input
-                  type="text"
-                  value={mealTime}
-                  onChange={(e) => setMealTime(e.target.value)}
-                  placeholder="今晚吃"
-                  className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
-                />
-              </label>
-            </div>
+            {/* 点菜人 */}
+            <label className="block space-y-1">
+              <span className="text-xs font-extrabold text-[#5D4336]">点菜人</span>
+              <input
+                type="text"
+                value={dinerName}
+                onChange={(e) => setDinerName(e.target.value)}
+                placeholder="老丢丢"
+                className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
+              />
+            </label>
 
-            <div className="flex flex-wrap gap-1.5">
-              {MEAL_TIME_PRESETS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setMealTime(t)}
-                  className={`rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                    mealTime === t
-                      ? 'bg-[#3D261C] text-white'
-                      : 'bg-white text-[#7D6354] border border-[var(--border-soft)]'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
+            {/* 用餐时间（日历选日期 + 餐次） */}
+            <div className="space-y-2 rounded-2xl bg-white border border-[var(--border-soft)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#5D4336]">
+                  <CalendarDays className="h-3.5 w-3.5 text-[#D9534F]" />
+                  用餐时间
+                </span>
+                <span className="rounded-lg bg-[#FFF5E4] px-2 py-0.5 text-[11px] font-extrabold text-[#B5650D] tabular-nums">
+                  {formattedMealTime}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {[
+                  { label: '今天', offset: 0 },
+                  { label: '明天', offset: 1 },
+                  { label: '后天', offset: 2 },
+                ].map((opt) => {
+                  const iso = addDaysIso(opt.offset);
+                  const active = mealDate === iso;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setMealDate(iso)}
+                      className={`shrink-0 rounded-xl px-2.5 py-2 text-[11px] font-extrabold cursor-pointer ${
+                        active
+                          ? 'bg-[#3D261C] text-white'
+                          : 'bg-[#FFF9F1] text-[#7D6354] border border-[var(--border-soft)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+                <input
+                  type="date"
+                  aria-label="选择用餐日期"
+                  min={addDaysIso(0)}
+                  value={mealDate}
+                  onChange={(e) => {
+                    if (e.target.value) setMealDate(e.target.value);
+                  }}
+                  className="flex-1 min-w-0 rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-2.5 py-1.5 text-xs font-extrabold text-[#3D261C] outline-none focus:border-[var(--primary)] tabular-nums"
+                />
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                {MEAL_PERIODS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setMealPeriod(p)}
+                    className={`rounded-xl py-1.5 text-[11px] font-extrabold cursor-pointer ${
+                      mealPeriod === p
+                        ? 'bg-[var(--primary)] text-white'
+                        : 'bg-[#FFF9F1] text-[#7D6354] border border-[var(--border-soft)]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* 口味要求 */}
@@ -902,7 +989,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
                   className="bistro-btn-soft py-2.5 text-xs font-extrabold flex items-center justify-center gap-1"
                 >
                   <Check className="h-3.5 w-3.5 text-[#2E9E6B]" />
-                  查看订单进度
+                  查看我的点单
                 </button>
                 <button
                   type="button"

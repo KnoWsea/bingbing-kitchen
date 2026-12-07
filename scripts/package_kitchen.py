@@ -275,6 +275,11 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
+        "releaseTitle": "日历选时间 · 取消订单微信通知 · 弹窗秒更",
+        "releaseNotes": [
+            "下单支持日历选日期与餐次，订单页精简为纯点单记录并新增「取消订单」双通道微信通知",
+            "设置页大幅精简并支持更清晰的 Token 校验提示，新增打开自动检测与顶部弹窗一键热更新",
+        ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,
     }

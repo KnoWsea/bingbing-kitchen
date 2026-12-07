@@ -60,22 +60,45 @@ function buildOrderHtml(order: KitchenOrder): string {
   `.trim();
 }
 
-/**
- * 24 小时纯云端微信直推（支持 PushPlus / WxPusher / Server酱）
- * 即使家里电脑关机也能 1 秒推到饼饼个人微信！
- */
-export async function sendCloudWechatPush(
+export function buildOrderCancelWechatText(order: KitchenOrder): string {
+  const dishSummary = order.items
+    .map((i) => (i.qty > 1 ? `${i.name}×${i.qty}` : i.name))
+    .join('、');
+  return [
+    `❌ 【饼饼小厨房 · 订单已取消】`,
+    `点菜人：${order.dinerName}`,
+    `原用餐时间：${order.mealTime}`,
+    `取消时间：${formatOrderTime(order.cancelledAt || Date.now())}`,
+    `原菜品：${dishSummary}`,
+    `大厨不用准备这单啦～`,
+  ].join('\n');
+}
+
+function buildOrderCancelHtml(order: KitchenOrder): string {
+  const dishRows = order.items
+    .map((i) => `<li style="margin:4px 0;"><b>${i.name}</b> × ${i.qty}</li>`)
+    .join('');
+  return `
+    <div style="font-family:sans-serif;line-height:1.7;color:#3D261C;">
+      <h3 style="color:#9A7F6E;margin:0 0 8px;">❌ 点单已取消</h3>
+      <p style="margin:4px 0;"><b>点菜人：</b>${order.dinerName} &nbsp;|&nbsp; <b>原用餐：</b>${order.mealTime}</p>
+      <ul style="padding-left:18px;margin:8px 0;color:#7D6354;">${dishRows}</ul>
+      <p style="margin-top:10px;color:#7D6354;">大厨不用准备这单啦～</p>
+    </div>
+  `.trim();
+}
+
+async function postWechatNotification(
   cfg: WechatPushConfig,
-  order: KitchenOrder
+  title: string,
+  plain: string,
+  html: string,
+  successText: string
 ): Promise<PushResult> {
   const token = cfg.token.trim();
   if (cfg.provider === 'none' || !token) {
-    return { channel: '云端微信直推', ok: false, detail: '未配置云端推送（可走 Hermes 桥接或复制发微信）' };
+    return { channel: '云端微信直推', ok: false, detail: '未配置云端推送' };
   }
-
-  const title = `${order.dinerName}点菜啦（${order.mealTime} · ${order.items.length}道）`;
-  const plain = buildOrderWechatText(order);
-  const html = buildOrderHtml(order);
 
   try {
     if (cfg.provider === 'pushplus') {
@@ -91,7 +114,7 @@ export async function sendCloudWechatPush(
       });
       const data = (await res.json().catch(() => ({}))) as { code?: number; msg?: string };
       if (res.ok && data.code === 200) {
-        return { channel: 'PushPlus 微信推送', ok: true, detail: '已推送到饼饼微信' };
+        return { channel: 'PushPlus 微信推送', ok: true, detail: successText };
       }
       return { channel: 'PushPlus 微信推送', ok: false, detail: data.msg || `HTTP ${res.status}` };
     }
@@ -115,7 +138,7 @@ export async function sendCloudWechatPush(
       });
       const data = (await res.json().catch(() => ({}))) as { code?: number; msg?: string };
       if (res.ok && data.code === 1000) {
-        return { channel: 'WxPusher 微信推送', ok: true, detail: '已推送到饼饼微信' };
+        return { channel: 'WxPusher 微信推送', ok: true, detail: successText };
       }
       return { channel: 'WxPusher 微信推送', ok: false, detail: data.msg || `HTTP ${res.status}` };
     }
@@ -131,7 +154,7 @@ export async function sendCloudWechatPush(
       });
       const data = (await res.json().catch(() => ({}))) as { code?: number; message?: string };
       if (res.ok && data.code === 0) {
-        return { channel: 'Server酱微信推送', ok: true, detail: '已推送到饼饼微信' };
+        return { channel: 'Server酱微信推送', ok: true, detail: successText };
       }
       return { channel: 'Server酱微信推送', ok: false, detail: data.message || `HTTP ${res.status}` };
     }
@@ -141,6 +164,34 @@ export async function sendCloudWechatPush(
   }
 
   return { channel: '云端微信直推', ok: false, detail: '未知推送通道' };
+}
+
+/**
+ * 24 小时纯云端微信直推（支持 PushPlus / WxPusher / Server酱）
+ */
+export async function sendCloudWechatPush(
+  cfg: WechatPushConfig,
+  order: KitchenOrder
+): Promise<PushResult> {
+  const title = `${order.dinerName}点菜啦（${order.mealTime} · ${order.items.length}道）`;
+  return postWechatNotification(cfg, title, buildOrderWechatText(order), buildOrderHtml(order), '已推送到饼饼微信');
+}
+
+/**
+ * 取消订单时同步发一条云端微信通知给厨师
+ */
+export async function sendCloudWechatCancelPush(
+  cfg: WechatPushConfig,
+  order: KitchenOrder
+): Promise<PushResult> {
+  const title = `❌ ${order.dinerName}取消了点单（${order.mealTime}）`;
+  return postWechatNotification(
+    cfg,
+    title,
+    buildOrderCancelWechatText(order),
+    buildOrderCancelHtml(order),
+    '取消通知已推送到饼饼微信'
+  );
 }
 
 export interface KitchenInvitePayload {

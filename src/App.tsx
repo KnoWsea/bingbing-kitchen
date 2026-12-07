@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { BottomNav, type KitchenTab } from './components/BottomNav';
+import { KitchenUpdateBanner } from './components/KitchenUpdateBanner';
 import { KitchenManagePage } from './pages/KitchenManagePage';
 import { MenuPage } from './pages/MenuPage';
 import { OrdersPage } from './pages/OrdersPage';
@@ -7,19 +8,16 @@ import { SettingsPage } from './pages/SettingsPage';
 import { KitchenProvider, useKitchen } from './store/useKitchenStore';
 
 const MainShell: React.FC = () => {
-  const { orders, toastMessage } = useKitchen();
+  const { toastMessage } = useKitchen();
   const [activeTab, setActiveTab] = useState<KitchenTab>('menu');
-
-  const pendingCount = useMemo(
-    () => orders.filter((o) => o.status === 'pending').length,
-    [orders]
-  );
 
   return (
     <div className="min-h-screen bg-kitchen-paper safe-top relative">
+      <KitchenUpdateBanner />
+
       {toastMessage && (
         <div className="fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 pointer-events-none">
-          <div className="rounded-2xl bg-[#3D261C]/92 px-4 py-2.5 text-xs font-bold text-[#FFF9F1] shadow-lg backdrop-blur-xs">
+          <div className="rounded-2xl bg-[#3D261C]/92 px-4 py-2.5 text-xs font-bold text-[#FFF9F1] shadow-lg backdrop-blur-xs max-w-sm text-center">
             {toastMessage}
           </div>
         </div>
@@ -35,7 +33,7 @@ const MainShell: React.FC = () => {
       <BottomNav
         activeTab={activeTab}
         onChange={setActiveTab}
-        pendingCount={pendingCount}
+        pendingCount={0}
       />
     </div>
   );

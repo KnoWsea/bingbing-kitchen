@@ -124,8 +124,24 @@ body,
   animation: popUp 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes slideDownPop {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-slide-down-pop {
+  animation: slideDownPop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-pop-up {
+  .animate-pop-up,
+  .animate-slide-down-pop {
     animation: none !important;
   }
 }
