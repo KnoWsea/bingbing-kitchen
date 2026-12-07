@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -82,6 +82,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
   const [selectedCat, setSelectedCat] = useState<CategoryFilter>('全部');
   const [query, setQuery] = useState('');
   const [detailDish, setDetailDish] = useState<Dish | null>(null);
+  const menuListTopRef = useRef<HTMLDivElement | null>(null);
 
   // 今天吃啥随机配菜弹窗
   const [showRandomModal, setShowRandomModal] = useState(false);
@@ -114,6 +115,27 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
     }
     return m;
   }, [dishes]);
+
+  const cartCountsByCategory = useMemo(() => {
+    const m: Record<string, number> = { 全部: 0 };
+    for (const item of cart) {
+      const dish = dishById.get(item.dishId);
+      if (!dish) continue;
+      m['全部'] = (m['全部'] ?? 0) + item.qty;
+      m[dish.category] = (m[dish.category] ?? 0) + item.qty;
+    }
+    return m;
+  }, [cart, dishById]);
+
+  const handleSelectCategory = (cat: CategoryFilter) => {
+    setSelectedCat(cat);
+    if (menuListTopRef.current) {
+      const rect = menuListTopRef.current.getBoundingClientRect();
+      if (rect.top < 0) {
+        menuListTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
 
   const filteredDishes = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -251,148 +273,201 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
             </button>
           )}
         </div>
+      </header>
 
-        {/* 分类横向胶囊 */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pt-0.5">
+      {/* 左侧悬浮分类侧边栏 + 右侧菜品流（点单外卖风格） */}
+      <div
+        ref={menuListTopRef}
+        className="flex items-start gap-2.5 md:gap-4 pr-3 md:px-6 pt-3 md:pt-4"
+      >
+        <aside
+          aria-label="菜品分类侧边栏"
+          className="sticky top-3 z-20 w-[76px] sm:w-[88px] md:w-[112px] shrink-0 rounded-r-2xl md:rounded-2xl bg-[#FFF6EB] border border-l-0 md:border-l border-[#EFE0CF] py-1.5 shadow-[0_4px_14px_rgba(122,74,42,0.06)] space-y-1"
+        >
           {(['全部', ...DISH_CATEGORIES] as CategoryFilter[]).map((cat) => {
             const active = selectedCat === cat;
+            const pickedInCat = cat === '全部' ? 0 : cartCountsByCategory[cat] ?? 0;
             return (
               <button
                 key={cat}
                 type="button"
-                onClick={() => setSelectedCat(cat)}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+                onClick={() => handleSelectCategory(cat)}
+                className={`relative w-full px-2 md:px-3 py-2.5 text-left transition-all cursor-pointer rounded-r-xl md:rounded-xl flex flex-col items-center md:items-start justify-center gap-0.5 ${
                   active
-                    ? 'bg-[#3D261C] text-[#FFF9F1] shadow-xs'
-                    : 'bg-white/90 text-[#6F5546] border border-[var(--border-soft)]'
+                    ? 'bg-white text-[#D9534F] shadow-[0_2px_8px_rgba(122,74,42,0.08)]'
+                    : 'text-[#7D6354] hover:bg-white/60'
                 }`}
               >
-                <span>{cat}</span>
+                {active && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-[#D9534F]" />
+                )}
+                <span className={`text-xs md:text-[13px] leading-tight ${active ? 'font-black' : 'font-bold'}`}>
+                  {cat}
+                </span>
                 <span
-                  className={`tabular-nums text-[10px] ${
-                    active ? 'text-[#FFD5A5]' : 'text-[#A08776]'
+                  className={`text-[10px] tabular-nums font-bold ${
+                    active ? 'text-[#E38B86]' : 'text-[#A78D7C]'
                   }`}
                 >
-                  {categoryCounts[cat] ?? 0}
+                  {categoryCounts[cat] ?? 0}道
                 </span>
+                {pickedInCat > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#D9534F] px-1 text-[9px] font-black text-white tabular-nums shadow-xs">
+                    {pickedInCat}
+                  </span>
+                )}
               </button>
             );
           })}
-        </div>
-      </header>
+        </aside>
 
-      {/* 菜品网格 */}
-      <section className="px-3.5 md:px-6 pt-4">
-        {filteredDishes.length === 0 ? (
-          <div className="bistro-card p-8 text-center space-y-2.5">
-            <PetMascot variant="loaf" className="mx-auto h-24 w-24" />
-            <div className="text-sm font-extrabold text-[#3D261C]">九月揣起小手找了一圈，没发现这道菜</div>
-            <p className="text-xs font-semibold text-[#8C705F]">
-              可以在「后厨」里让搞搞把想吃的新菜加进菜单哦
-            </p>
+        {/* 右侧菜品区 */}
+        <section className="min-w-0 flex-1 space-y-2.5">
+          {/* 当前分类状态条 */}
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-sm font-extrabold text-[#3D261C] truncate">
+                {selectedCat === '全部' ? '全部私房菜' : selectedCat}
+              </span>
+              <span className="rounded-full bg-[#FFF2E2] px-2 py-0.5 text-[10px] font-extrabold text-[#9A6842] tabular-nums shrink-0">
+                {filteredDishes.length} 道
+              </span>
+            </div>
+            {selectedCat !== '全部' && query.trim() && (
+              <button
+                type="button"
+                onClick={() => setSelectedCat('全部')}
+                className="shrink-0 text-[11px] font-extrabold text-[#D9534F] cursor-pointer"
+              >
+                搜全部分类 →
+              </button>
+            )}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
-            {filteredDishes.map((dish) => {
-              const qty = qtyMap.get(dish.id) ?? 0;
-              const isSoldOut = soldOutSet.has(dish.id);
-              return (
-                <article
-                  key={dish.id}
-                  onClick={() => setDetailDish(dish)}
-                  className={`bistro-card p-3 flex gap-3 transition-all cursor-pointer hover:border-[#E2C2A8] ${
-                    isSoldOut ? 'opacity-60' : ''
-                  } ${qty > 0 ? 'ring-2 ring-[var(--primary)]/35 border-[var(--primary)]/60' : ''}`}
+
+          {filteredDishes.length === 0 ? (
+            <div className="bistro-card p-6 md:p-8 text-center space-y-2.5">
+              <PetMascot variant="loaf" className="mx-auto h-24 w-24" />
+              <div className="text-sm font-extrabold text-[#3D261C]">九月揣起小手找了一圈，没发现这道菜</div>
+              <p className="text-xs font-semibold text-[#8C705F]">
+                {selectedCat !== '全部'
+                  ? '可以点左侧「全部」看看其他分类，或在「后厨」里加新菜哦'
+                  : '可以在「后厨」里让搞搞把想吃的新菜加进菜单哦'}
+              </p>
+              {selectedCat !== '全部' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCat('全部')}
+                  className="bistro-btn-soft px-4 py-2 text-xs font-extrabold text-[#3D261C]"
                 >
-                  {/* 手绘 1:1 封面 */}
-                  <div className="relative h-24 w-24 md:h-28 md:w-28 shrink-0 overflow-hidden rounded-2xl bg-[#FFF3E4] border border-[#F3E2D0]">
-                    <img
-                      src={dish.cover}
-                      alt={dish.name}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
-                    />
-                    <span className="absolute left-1.5 top-1.5 rounded-lg bg-[#3D261C]/75 backdrop-blur-xs px-1.5 py-0.5 text-[10px] font-bold text-[#FFF9F1]">
-                      {dish.category}
-                    </span>
-                    {isSoldOut && (
-                      <div className="absolute inset-0 bg-[#3D261C]/55 flex items-center justify-center">
-                        <span className="rounded-lg bg-white/95 px-2 py-0.5 text-[11px] font-extrabold text-[#3D261C]">
-                          暂缺食材
+                  查看全部分类
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 md:gap-3.5">
+              {filteredDishes.map((dish) => {
+                const qty = qtyMap.get(dish.id) ?? 0;
+                const isSoldOut = soldOutSet.has(dish.id);
+                return (
+                  <article
+                    key={dish.id}
+                    onClick={() => setDetailDish(dish)}
+                    className={`bistro-card p-2.5 sm:p-3 flex gap-2.5 sm:gap-3 transition-all cursor-pointer hover:border-[#E2C2A8] ${
+                      isSoldOut ? 'opacity-60' : ''
+                    } ${qty > 0 ? 'ring-2 ring-[var(--primary)]/35 border-[var(--primary)]/60' : ''}`}
+                  >
+                    {/* 手绘 1:1 封面 */}
+                    <div className="relative h-20 w-20 sm:h-24 sm:w-24 md:h-26 md:w-26 shrink-0 overflow-hidden rounded-2xl bg-[#FFF3E4] border border-[#F3E2D0]">
+                      <img
+                        src={dish.cover}
+                        alt={dish.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                      {selectedCat === '全部' && (
+                        <span className="absolute left-1 top-1 rounded-md bg-[#3D261C]/75 backdrop-blur-xs px-1.5 py-0.5 text-[9px] font-bold text-[#FFF9F1]">
+                          {dish.category}
                         </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 菜品信息 + 加减器 */}
-                  <div className="min-w-0 flex-1 flex flex-col justify-between py-0.5">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <h2 className="text-[15px] font-extrabold text-[#3D261C] truncate">
-                          {dish.name}
-                        </h2>
-                        {dish.spicy ? (
-                          <span className="inline-flex items-center text-[#D9534F] shrink-0" title="带辣度">
-                            <Flame className="h-3.5 w-3.5 fill-[#D9534F]/20" />
-                            {dish.spicy === 2 && <Flame className="h-3.5 w-3.5 -ml-1 fill-[#D9534F]/30" />}
+                      )}
+                      {isSoldOut && (
+                        <div className="absolute inset-0 bg-[#3D261C]/55 flex items-center justify-center">
+                          <span className="rounded-lg bg-white/95 px-2 py-0.5 text-[10px] font-extrabold text-[#3D261C]">
+                            暂缺食材
                           </span>
-                        ) : null}
-                      </div>
-                      <p className="text-xs font-medium text-[#7D6354] line-clamp-2 leading-relaxed">
-                        {dish.desc}
-                      </p>
-                    </div>
-
-                    <div className="flex items-end justify-between gap-2 pt-1.5">
-                      <div className="flex flex-wrap gap-1 min-w-0">
-                        {dish.tags.slice(0, 2).map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-md bg-[#FFF5E4] px-1.5 py-0.5 text-[10px] font-bold text-[#B5650D]"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-
-                      {!isSoldOut && (
-                        <div
-                          className="flex items-center gap-1.5 shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {qty > 0 && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => addToCart(dish.id, -1)}
-                                className="flex h-7 w-7 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] text-[#3D261C] cursor-pointer active:scale-90"
-                                aria-label={`减少 ${dish.name}`}
-                              >
-                                <Minus className="h-3.5 w-3.5" />
-                              </button>
-                              <span className="w-4 text-center text-xs font-extrabold text-[#3D261C] tabular-nums">
-                                {qty}
-                              </span>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => addToCart(dish.id, 1)}
-                            className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--primary)] text-white shadow-xs cursor-pointer active:scale-90"
-                            aria-label={`添加 ${dish.name}`}
-                          >
-                            <Plus className="h-4 w-4" strokeWidth={2.8} />
-                          </button>
                         </div>
                       )}
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+
+                    {/* 菜品信息 + 加减器 */}
+                    <div className="min-w-0 flex-1 flex flex-col justify-between py-0.5">
+                      <div className="space-y-0.5 sm:space-y-1">
+                        <div className="flex items-center gap-1">
+                          <h2 className="text-[14px] sm:text-[15px] font-extrabold text-[#3D261C] truncate">
+                            {dish.name}
+                          </h2>
+                          {dish.spicy ? (
+                            <span className="inline-flex items-center text-[#D9534F] shrink-0" title="带辣度">
+                              <Flame className="h-3.5 w-3.5 fill-[#D9534F]/20" />
+                              {dish.spicy === 2 && <Flame className="h-3.5 w-3.5 -ml-1 fill-[#D9534F]/30" />}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-[11px] sm:text-xs font-medium text-[#7D6354] line-clamp-2 leading-snug sm:leading-relaxed">
+                          {dish.desc}
+                        </p>
+                      </div>
+
+                      <div className="flex items-end justify-between gap-1.5 pt-1">
+                        <div className="flex flex-wrap gap-1 min-w-0">
+                          {dish.tags.slice(0, 2).map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-md bg-[#FFF5E4] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold text-[#B5650D]"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+
+                        {!isSoldOut && (
+                          <div
+                            className="flex items-center gap-1 sm:gap-1.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {qty > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => addToCart(dish.id, -1)}
+                                  className="flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-lg sm:rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] text-[#3D261C] cursor-pointer active:scale-90"
+                                  aria-label={`减少 ${dish.name}`}
+                                >
+                                  <Minus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                                </button>
+                                <span className="w-3.5 sm:w-4 text-center text-xs font-extrabold text-[#3D261C] tabular-nums">
+                                  {qty}
+                                </span>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => addToCart(dish.id, 1)}
+                              className="flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-lg sm:rounded-xl bg-[var(--primary)] text-white shadow-xs cursor-pointer active:scale-90"
+                              aria-label={`添加 ${dish.name}`}
+                            >
+                              <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" strokeWidth={2.8} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* 底部悬浮菜篮条 */}
       {cartCount > 0 && (

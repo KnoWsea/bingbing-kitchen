@@ -235,7 +235,7 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
         <p className="text-xs font-medium text-[#7D6354] leading-relaxed">
-          电脑关机也能 1 秒直推到你微信！推荐免费用 <b>PushPlus（pushplus.plus，微信扫码 1 分钟拿 Token）</b> 或 <b>WxPusher</b>。
+          电脑关机也能 1 秒推到你微信！这里填的是<b>推送平台给你的专属 Token</b>（不是 GitHub Token）：打开 <b>pushplus.plus</b> 微信扫码登录后，在「一对一推送」复制那串 32 位 Token 即可。
         </p>
 
         <div className="grid grid-cols-4 gap-1.5">
@@ -325,7 +325,7 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
         <p className="text-xs font-medium text-[#7D6354] leading-relaxed">
-          绑定你的私有 GitHub 订单仓后，双方实时同步订单状态与菜单；电脑开着本机 Hermes 桥接脚本时，来新单会自动通过你的 <b>Hermes 默认微信 Bot</b> 给你发私信提醒！
+          这里填的是 <b>GitHub 个人令牌（PAT）</b>，用于读写你的私有订单仓 <b>{DEFAULT_ORDER_REPO}</b> 实现双端同步；本机开启 Hermes 桥接脚本后，来新单还会自动通过你的 <b>Hermes 微信 Bot</b> 发私信提醒！
         </p>
 
         <div className="space-y-2">
