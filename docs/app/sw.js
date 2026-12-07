@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bingbing-kitchen-v120';
+const CACHE_NAME = 'bingbing-kitchen-v121';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

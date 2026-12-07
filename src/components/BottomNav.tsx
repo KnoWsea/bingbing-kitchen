@@ -64,8 +64,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChange, pendi
       >
         <div className="space-y-5">
           <div className="flex items-center gap-2.5 px-1 pt-1">
-            <div className="flex h-12 w-14 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
-              <PetMascot variant="duo" className="h-10 w-auto" />
+            <div className="flex h-12 w-16 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+              <PetMascot variant="duo" className="h-9 w-[52px]" />
             </div>
             <div className="min-w-0">
               <div className="text-base font-extrabold text-[#3D261C] truncate">饼饼小厨房</div>

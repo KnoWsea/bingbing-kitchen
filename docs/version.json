@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.2.0",
-  "versionCode": 120,
-  "bundleVersion": "1.2.0",
-  "bundleUrl": "ota/bundle-v1.2.0.zip",
+  "appVersion": "1.2.1",
+  "versionCode": 121,
+  "bundleVersion": "1.2.1",
+  "bundleUrl": "ota/bundle-v1.2.1.zip",
   "bundleUrls": [
-    "https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/bundle-v1.2.0.zip",
-    "https://gcore.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/bundle-v1.2.0.zip",
-    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.2.0.zip"
+    "https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/bundle-v1.2.1.zip",
+    "https://gcore.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/bundle-v1.2.1.zip",
+    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.2.1.zip"
   ],
   "androidDownloadUrl": "https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/bingbing-kitchen-v1.1.1.apk",
   "androidDownloadUrls": [
@@ -17,6 +17,6 @@
   ],
   "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
   "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-  "updatedAt": "2026-12-07T00:55:28+08:00",
+  "updatedAt": "2026-12-07T10:05:06+08:00",
   "dishCount": 49
 }

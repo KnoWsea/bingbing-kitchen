@@ -180,8 +180,8 @@ export const SettingsPage: React.FC = () => {
     <div className="mx-auto max-w-md md:max-w-3xl lg:max-w-4xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-10 space-y-4">
       <header className="bistro-card p-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-13 w-15 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
-            <PetMascot variant="duo" className="h-11 w-auto" />
+          <div className="flex h-13 w-[70px] items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+            <PetMascot variant="duo" className="h-10 w-[58px]" />
           </div>
           <div>
             <h1 className="text-lg font-extrabold text-[#3D261C]">饼饼小厨房 · 通知与同步</h1>

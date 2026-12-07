@@ -202,8 +202,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
       <header className="gingham-strip border-b border-[var(--border-soft)] px-4 md:px-6 pt-4 pb-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-14 w-16 items-center justify-center rounded-2xl border-2 border-white bg-[#FFFDF8]/95 px-1 shadow-sm shrink-0">
-              <PetMascot variant="duo" className="h-12 w-auto" />
+            <div className="flex h-14 w-[74px] items-center justify-center rounded-2xl border-2 border-white bg-[#FFFDF8]/95 px-1 shadow-sm shrink-0">
+              <PetMascot variant="duo" className="h-11 w-[64px]" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -515,7 +515,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
                 <PetMascot
                   variant="duo"
                   seed={pickedCombo.map((d) => d.id).join(',')}
-                  className="h-12 w-auto shrink-0"
+                  className="h-12 w-[70px] shrink-0"
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -779,7 +779,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-1.5">
-              <PetMascot variant="celebrate" className="mx-auto h-24 w-auto" />
+              <PetMascot variant="celebrate" className="mx-auto h-24 w-[140px]" />
               <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F9F0] px-3 py-0.5 text-xs font-extrabold text-[#217D53]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 下单成功啦！

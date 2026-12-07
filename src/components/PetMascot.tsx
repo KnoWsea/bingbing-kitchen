@@ -52,7 +52,9 @@ const PET_POOLS: Record<KitchenPetVariant, PetPose[]> = {
   ],
 };
 
+const DUO_VARIANTS = new Set<KitchenPetVariant>(['duo', 'celebrate']);
 const lastPickedByVariant = new Map<string, number>();
+const preloadedSrcs = new Set<string>();
 
 function pickRandomIndex(poolKey: string, length: number, avoid?: number): number {
   if (length <= 1) return 0;
@@ -67,12 +69,13 @@ function pickRandomIndex(poolKey: string, length: number, avoid?: number): numbe
 
 export const PetMascot: React.FC<PetMascotProps> = ({
   variant = 'duo',
-  className = 'h-16 w-auto',
+  className = 'h-16',
   alt,
   seed,
   interactive = true,
 }) => {
   const pool = PET_POOLS[variant];
+  const isDuo = DUO_VARIANTS.has(variant);
   const [poseIdx, setPoseIdx] = useState<number>(() => pickRandomIndex(variant, pool.length));
   const lastKeyRef = useRef<string>(`${variant}|${seed ?? ''}`);
 
@@ -84,8 +87,22 @@ export const PetMascot: React.FC<PetMascotProps> = ({
     }
   }, [variant, seed, pool.length]);
 
+  useEffect(() => {
+    for (const p of pool) {
+      if (!preloadedSrcs.has(p.src)) {
+        preloadedSrcs.add(p.src);
+        const img = new Image();
+        img.src = p.src;
+      }
+    }
+  }, [pool]);
+
   const entry = pool[poseIdx % pool.length] ?? pool[0];
   const canCycle = interactive && pool.length > 1;
+  // 去掉外部可能误传的 w-auto，统一由固定宽高比或显式固定宽度锁死盒子尺寸，杜绝切换姿势时排版跳动
+  const sanitizedClassName = className.replace(/\bw-auto\b/g, '').trim();
+  const hasExplicitWidth = /\bw-(\[[^\]]+\]|\d+(\.\d+)?|full)\b/.test(sanitizedClassName);
+  const aspectClass = hasExplicitWidth ? '' : isDuo ? 'aspect-[16/11]' : 'aspect-square';
 
   const handleClick = canCycle
     ? (e: React.MouseEvent<HTMLImageElement>) => {
@@ -105,9 +122,11 @@ export const PetMascot: React.FC<PetMascotProps> = ({
       title={canCycle ? '点一下换个姿势～' : undefined}
       onClick={handleClick}
       draggable={false}
-      className={`select-none object-contain drop-shadow-[0_3px_6px_rgba(61,38,28,0.12)] ${
+      width={isDuo ? 640 : 440}
+      height={440}
+      className={`shrink-0 select-none object-contain object-center drop-shadow-[0_3px_6px_rgba(61,38,28,0.12)] ${aspectClass} ${
         canCycle ? 'cursor-pointer transition-transform active:scale-95' : ''
-      } ${className}`}
+      } ${sanitizedClassName}`}
     />
   );
 };
