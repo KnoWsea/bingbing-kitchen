@@ -240,7 +240,7 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
       <button id="copySetupBtn" type="button" class="setup-copy-btn">复制激活口令（备用）</button>
     </div>
 
-    <a id="apkBtn" class="btn" href="https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/{apk_name}">
+    <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v{apk_ver}/{apk_name}">
       Android 下载安装 APK（国内高速）
     </a>
     <div class="tip">
@@ -323,29 +323,37 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
     while len(ver_parts) < 3:
         ver_parts.append(0)
     ver_code = ver_parts[0] * 100 + ver_parts[1] * 10 + ver_parts[2]
+    raw_ota = f"https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/{ota_name}"
+    raw_apk = f"https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/{apk_name}"
+    rel_apk = f"https://github.com/KnoWsea/bingbing-kitchen/releases/download/v{apk_ver}/{apk_name}"
     manifest = {
         "appVersion": version,
         "versionCode": ver_code,
         "bundleVersion": version,
         "bundleUrl": f"ota/{ota_name}",
         "bundleUrls": [
-            f"https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/{ota_name}",
-            f"https://gcore.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/{ota_name}",
+            f"https://gh-proxy.org/{raw_ota}",
+            f"https://gh-proxy.com/{raw_ota}",
+            f"https://hk.gh-proxy.com/{raw_ota}",
+            f"https://edgeone.gh-proxy.com/{raw_ota}",
             f"https://knowsea.github.io/bingbing-kitchen/ota/{ota_name}",
+            f"https://ghfast.top/{raw_ota}",
         ],
-        "androidDownloadUrl": f"https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/{apk_name}",
+        "androidDownloadUrl": f"https://gh-proxy.org/{rel_apk}",
         "androidDownloadUrls": [
-            f"https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/{apk_name}",
-            f"https://gcore.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/{apk_name}",
+            f"https://gh-proxy.org/{rel_apk}",
+            f"https://gh-proxy.com/{rel_apk}",
+            f"https://hk.gh-proxy.com/{raw_apk}",
+            f"https://edgeone.gh-proxy.com/{raw_apk}",
             f"https://knowsea.github.io/bingbing-kitchen/releases/{apk_name}",
-            f"https://gh-proxy.com/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v{apk_ver}/{apk_name}",
+            f"https://ghfast.top/{rel_apk}",
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "极简设置 · 统一仅保留 Hermes 微信通知",
+        "releaseTitle": "更新链路全面提速 · 多节点并发竞速与瘦身",
         "releaseNotes": [
-            "移除 PushPlus / WxPusher / Server酱 等冗余配置，统一保留「云同步 & Hermes 微信通知」单通道",
-            "设置页更清爽，只需绑定一次 GitHub 订单仓或点一下下载链接即可永久免填 Token",
+            "检查更新升级为多节点并发竞速（约 0.5 秒出结果），移除已失效慢节点，接入 4 条国内高速加速线路",
+            "菜品与萌宠图包无损观感瘦身 60%+，后续热更新秒级下载完成",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,

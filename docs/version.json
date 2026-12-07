@@ -1,27 +1,32 @@
 {
-  "appVersion": "1.3.2",
-  "versionCode": 132,
-  "bundleVersion": "1.3.2",
-  "bundleUrl": "ota/bundle-v1.3.2.zip",
+  "appVersion": "1.3.3",
+  "versionCode": 133,
+  "bundleVersion": "1.3.3",
+  "bundleUrl": "ota/bundle-v1.3.3.zip",
   "bundleUrls": [
-    "https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/bundle-v1.3.2.zip",
-    "https://gcore.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/ota/bundle-v1.3.2.zip",
-    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.2.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.3.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.3.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.3.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.3.zip",
+    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.3.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.3.zip"
   ],
-  "androidDownloadUrl": "https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/bingbing-kitchen-v1.1.1.apk",
+  "androidDownloadUrl": "https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk",
   "androidDownloadUrls": [
-    "https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/bingbing-kitchen-v1.1.1.apk",
-    "https://gcore.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/bingbing-kitchen-v1.1.1.apk",
+    "https://gh-proxy.org/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk",
+    "https://gh-proxy.com/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.1.1.apk",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.1.1.apk",
     "https://knowsea.github.io/bingbing-kitchen/releases/bingbing-kitchen-v1.1.1.apk",
-    "https://gh-proxy.com/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk"
+    "https://ghfast.top/https://github.com/KnoWsea/bingbing-kitchen/releases/download/v1.1.1/bingbing-kitchen-v1.1.1.apk"
   ],
   "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
   "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-  "releaseTitle": "极简设置 · 统一仅保留 Hermes 微信通知",
+  "releaseTitle": "更新链路全面提速 · 多节点并发竞速与瘦身",
   "releaseNotes": [
-    "移除 PushPlus / WxPusher / Server酱 等冗余配置，统一保留「云同步 & Hermes 微信通知」单通道",
-    "设置页更清爽，只需绑定一次 GitHub 订单仓或点一下下载链接即可永久免填 Token"
+    "检查更新升级为多节点并发竞速（约 0.5 秒出结果），移除已失效慢节点，接入 4 条国内高速加速线路",
+    "菜品与萌宠图包无损观感瘦身 60%+，后续热更新秒级下载完成"
   ],
-  "updatedAt": "2026-12-07T16:39:19+08:00",
+  "updatedAt": "2026-12-07T16:52:36+08:00",
   "dishCount": 49
 }
