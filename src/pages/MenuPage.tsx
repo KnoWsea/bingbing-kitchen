@@ -323,36 +323,37 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
   return (
     <div className="mx-auto max-w-md md:max-w-4xl lg:max-w-5xl pb-40 md:pb-24">
       {/* 暖阳红白格子餐布招牌头 */}
-      <header className="gingham-strip border-b border-[var(--border-soft)] px-4 md:px-6 pt-4 pb-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-14 w-[74px] items-center justify-center rounded-2xl border-2 border-white bg-[#FFFDF8]/95 px-1 shadow-sm shrink-0">
-              <PetMascot variant="duo" className="h-11 w-[64px]" />
+      <header className="gingham-strip border-b border-[var(--border-soft)] px-4 md:px-6 pt-4 pb-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-12 w-[66px] items-center justify-center rounded-2xl border-2 border-white bg-[#FFFDF8]/95 px-1 shadow-sm shrink-0">
+              <PetMascot variant="duo" className="h-9 w-[54px]" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-extrabold text-[#3D261C] tracking-tight truncate">
-                  饼饼小厨房
-                </h1>
-                <span className="shrink-0 rounded-full bg-[#E8F9F0] border border-[#B5E8CE] px-2 py-0.5 text-[10px] font-extrabold text-[#217D53]">
-                  营业中
-                </span>
-              </div>
-              <p className="text-xs font-bold text-[#7D6354] mt-0.5 truncate">
-                {dishes.length} 道私房菜 · 搞搞帮厨 &amp; 九月试吃
-              </p>
+            <div className="min-w-0 space-y-0.5">
+              <h1 className="text-[19px] sm:text-xl font-extrabold text-[#3D261C] tracking-tight leading-tight whitespace-nowrap">
+                饼饼小厨房
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F9F0] border border-[#B5E8CE] px-2 py-0.5 text-[10px] font-extrabold text-[#217D53]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#2E9E6B]" />
+                营业中
+              </span>
             </div>
           </div>
 
           <button
             type="button"
             onClick={openRandomPicker}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-2xl bg-[#FFF5E4] border-1.5 border-[#F4C886] px-3 py-2 text-xs font-extrabold text-[#B5650D] shadow-xs cursor-pointer active:scale-95"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-2xl bg-[#FFF5E4] border-1.5 border-[#F4C886] px-3 py-2 text-xs font-extrabold text-[#B5650D] shadow-xs cursor-pointer active:scale-95 whitespace-nowrap"
           >
-            <Dices className="h-4 w-4" />
+            <Dices className="h-4 w-4 shrink-0" />
             <span>今天吃啥</span>
           </button>
         </div>
+
+        {/* 完整展示副标题，窄屏或大字体也不截断 */}
+        <p className="text-xs font-bold text-[#7D6354] leading-snug">
+          {dishes.length} 道私房菜 · 搞搞帮厨 &amp; 九月试吃
+        </p>
 
         {/* 搜索框 */}
         <div className="relative">
@@ -361,7 +362,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜菜名或口味，如 牛肉、虾仁、下饭、凉菜..."
+            placeholder="搜菜名或口味，如 牛肉、虾仁、下饭"
             className="w-full rounded-2xl border border-[var(--border-soft)] bg-white/95 py-2.5 pl-10 pr-9 text-sm font-medium text-[#3D261C] placeholder:text-[#B09887] outline-none focus:border-[var(--primary)]"
           />
           {query && (
