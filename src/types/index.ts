@@ -43,6 +43,11 @@ export interface KitchenOrder {
   cancelledAt?: number;
   /** 标记本机 Hermes 微信桥接是否已转发取消通知 */
   hermesCancelNotifiedAt?: number;
+  /** 最近编辑时间与编辑人 */
+  editedAt?: number;
+  editedBy?: string;
+  /** 标记本机 Hermes 微信桥接已转发的编辑时间戳 */
+  hermesEditNotifiedAt?: number;
 }
 
 export type WechatPushProvider = 'none' | 'pushplus' | 'wxpusher' | 'serverchan';

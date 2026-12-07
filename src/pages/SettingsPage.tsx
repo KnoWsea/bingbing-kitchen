@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
 import {
-  buildKitchenInviteLink,
+  buildKitchenDownloadLink,
   decodeKitchenInviteCode,
   sendCloudWechatPush,
 } from '../engine/notifyService';
@@ -123,18 +123,25 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleCopyInviteLink = async () => {
-    if (!syncConfig?.token && !pushConfig.token) {
-      showToast('请先配置至少一个微信通知通道');
-      return;
-    }
-    const link = buildKitchenInviteLink({
-      sync: syncConfig ?? undefined,
-      push: pushConfig.token ? pushConfig : undefined,
-      dinerName: '老丢丢',
-    });
+  const handleCopyDownloadLink = async () => {
+    const hasCfg = Boolean(syncConfig?.token || pushConfig.token);
+    const link = buildKitchenDownloadLink(
+      hasCfg
+        ? {
+            sync: syncConfig ?? undefined,
+            push: pushConfig.token ? pushConfig : undefined,
+            dinerName: '老丢丢',
+          }
+        : undefined
+    );
     const ok = await copyText(link);
-    showToast(ok ? '已复制邀请链接，发给对方点开一次即可免填 Token' : '复制失败');
+    showToast(
+      ok
+        ? hasCfg
+          ? '已复制下载链接（附带家庭免填配置）'
+          : '已复制下载链接（配好通知后再复制可附带免填配置）'
+        : '复制失败'
+    );
   };
 
   const applyInviteRaw = async (rawText: string) => {
@@ -252,11 +259,11 @@ export const SettingsPage: React.FC = () => {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => void handleCopyInviteLink()}
+            onClick={() => void handleCopyDownloadLink()}
             className="bistro-btn-primary py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
             <Link2 className="h-3.5 w-3.5" />
-            复制邀请链接
+            复制下载链接
           </button>
           <button
             type="button"

@@ -66,6 +66,12 @@ export function mergeCloudStates(
         hermesNotifiedAt: newer.hermesNotifiedAt ?? older.hermesNotifiedAt,
         cancelledAt: newer.cancelledAt ?? older.cancelledAt,
         hermesCancelNotifiedAt: newer.hermesCancelNotifiedAt ?? older.hermesCancelNotifiedAt,
+        editedAt: newer.editedAt ?? older.editedAt,
+        editedBy: newer.editedBy ?? older.editedBy,
+        hermesEditNotifiedAt: Math.max(
+          newer.hermesEditNotifiedAt ?? 0,
+          older.hermesEditNotifiedAt ?? 0
+        ) || undefined,
       });
     }
   }

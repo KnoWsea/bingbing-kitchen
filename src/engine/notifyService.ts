@@ -2,6 +2,7 @@ import type { CloudSyncConfig, KitchenOrder, PushResult, WechatPushConfig } from
 
 const INVITE_PREFIX = 'BBK1:';
 export const KITCHEN_PWA_URL = 'https://knowsea.github.io/bingbing-kitchen/app/';
+export const KITCHEN_DOWNLOAD_URL = 'https://knowsea.github.io/bingbing-kitchen/';
 
 export function formatOrderTime(ts: number): string {
   const d = new Date(ts);
@@ -177,6 +178,51 @@ export async function sendCloudWechatPush(
   return postWechatNotification(cfg, title, buildOrderWechatText(order), buildOrderHtml(order), '已推送到饼饼微信');
 }
 
+export function buildOrderEditWechatText(order: KitchenOrder): string {
+  const totalQty = order.items.reduce((s, i) => s + i.qty, 0);
+  const lines: string[] = [
+    `✏️ 【饼饼小厨房 · 点单已修改】`,
+    `原下单人：${order.dinerName}${order.editedBy ? `（由 ${order.editedBy} 修改）` : ''}`,
+    `用餐时间：${order.mealTime}`,
+    `修改时间：${formatOrderTime(order.editedAt || Date.now())}`,
+    `——————————`,
+  ];
+  for (const item of order.items) {
+    lines.push(`• ${item.name} × ${item.qty}（${item.category}）`);
+  }
+  lines.push(`——————————`);
+  lines.push(`共 ${order.items.length} 道菜 / ${totalQty} 份`);
+  if (order.flavorTags.length > 0) {
+    lines.push(`口味偏好：${order.flavorTags.join('、')}`);
+  }
+  if (order.note.trim()) {
+    lines.push(`给大厨留言：${order.note.trim()}`);
+  }
+  lines.push(`查看最新点单：${KITCHEN_PWA_URL}`);
+  return lines.join('\n');
+}
+
+function buildOrderEditHtml(order: KitchenOrder): string {
+  const dishRows = order.items
+    .map(
+      (i) =>
+        `<li style="margin:4px 0;"><b>${i.name}</b> × ${i.qty} <span style="color:#888;font-size:12px;">(${i.category})</span></li>`
+    )
+    .join('');
+  const flavors = order.flavorTags.length > 0 ? `<p><b>口味偏好：</b>${order.flavorTags.join('、')}</p>` : '';
+  const note = order.note.trim() ? `<p><b>给大厨留言：</b>${order.note.trim()}</p>` : '';
+  return `
+    <div style="font-family:sans-serif;line-height:1.7;color:#3D261C;">
+      <h3 style="color:#E8922D;margin:0 0 8px;">✏️ 点单内容已修改</h3>
+      <p style="margin:4px 0;"><b>下单人：</b>${order.dinerName}${order.editedBy ? `（${order.editedBy} 修改）` : ''} &nbsp;|&nbsp; <b>用餐：</b>${order.mealTime}</p>
+      <ul style="padding-left:18px;margin:8px 0;">${dishRows}</ul>
+      ${flavors}
+      ${note}
+      <p style="margin-top:12px;"><a href="${KITCHEN_PWA_URL}" style="color:#D9534F;font-weight:bold;">点此查看最新点单 →</a></p>
+    </div>
+  `.trim();
+}
+
 /**
  * 取消订单时同步发一条云端微信通知给厨师
  */
@@ -191,6 +237,24 @@ export async function sendCloudWechatCancelPush(
     buildOrderCancelWechatText(order),
     buildOrderCancelHtml(order),
     '取消通知已推送到饼饼微信'
+  );
+}
+
+/**
+ * 修改订单时同步发一条云端微信通知给厨师
+ */
+export async function sendCloudWechatEditPush(
+  cfg: WechatPushConfig,
+  order: KitchenOrder
+): Promise<PushResult> {
+  const who = order.editedBy || order.dinerName;
+  const title = `✏️ ${who}修改了点单（${order.mealTime} · ${order.items.length}道）`;
+  return postWechatNotification(
+    cfg,
+    title,
+    buildOrderEditWechatText(order),
+    buildOrderEditHtml(order),
+    '修改通知已推送到饼饼微信'
   );
 }
 
@@ -218,11 +282,22 @@ function fromBase64Url(b64: string): string {
 }
 
 /**
- * 生成一键激活链接：饼饼配置一次云订单仓 + 微信推送后发给老丢丢，对方点开自动配齐零操作！
+ * 生成一键激活链接（直达网页版）
  */
 export function buildKitchenInviteLink(payload: KitchenInvitePayload): string {
   const code = INVITE_PREFIX + toBase64Url(JSON.stringify(payload));
   return `${KITCHEN_PWA_URL}#setup=${encodeURIComponent(code)}`;
+}
+
+/**
+ * 生成双端下载链接（Android APK + iOS 桌面版），若已配置推送/同步则自动附带免填配置
+ */
+export function buildKitchenDownloadLink(payload?: KitchenInvitePayload): string {
+  if (payload && (payload.sync?.token || payload.push?.token)) {
+    const code = INVITE_PREFIX + toBase64Url(JSON.stringify(payload));
+    return `${KITCHEN_DOWNLOAD_URL}#setup=${encodeURIComponent(code)}`;
+  }
+  return KITCHEN_DOWNLOAD_URL;
 }
 
 export function decodeKitchenInviteCode(raw: string): KitchenInvitePayload | null {

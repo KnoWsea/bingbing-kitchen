@@ -261,26 +261,59 @@ def format_cancel_message(order: dict) -> str:
     return "\n".join(lines)
 
 
-def load_seen_state() -> tuple[set, set]:
+def format_edit_message(order: dict) -> str:
+    ts = order.get("editedAt") or order.get("updatedAt") or int(time.time() * 1000)
+    dt_str = datetime.datetime.fromtimestamp(ts / 1000.0).strftime("%m-%d %H:%M")
+    items = order.get("items") or []
+    total_qty = sum(int(i.get("qty") or 1) for i in items)
+    who = order.get("editedBy") or order.get("dinerName", "家人")
+    lines = [
+        "✏️ 【饼饼小厨房 · 点单已修改】",
+        f"原下单人：{order.get('dinerName', '老丢丢')}（由 {who} 修改）",
+        f"用餐时间：{order.get('mealTime', '今晚吃')}",
+        f"修改时间：{dt_str}",
+        "——————————",
+    ]
+    for it in items:
+        lines.append(f"• {it.get('name')} × {it.get('qty', 1)}（{it.get('category', '')}）")
+    lines.append("——————————")
+    lines.append(f"共 {len(items)} 道菜 / {total_qty} 份")
+    flavors = order.get("flavorTags") or []
+    if flavors:
+        lines.append(f"口味偏好：{'、'.join(flavors)}")
+    note = (order.get("note") or "").strip()
+    if note:
+        lines.append(f"给大厨留言：{note}")
+    lines.append(f"查看最新点单：{KITCHEN_URL}")
+    return "\n".join(lines)
+
+
+def load_seen_state() -> tuple[set, set, dict]:
     if not os.path.exists(LOCAL_SEEN_PATH):
-        return set(), set()
+        return set(), set(), {}
     try:
         raw = json.load(open(LOCAL_SEEN_PATH, "r", encoding="utf-8"))
         if isinstance(raw, list):
-            return set(raw), set()
+            return set(raw), set(), {}
         if isinstance(raw, dict):
-            return set(raw.get("notified") or []), set(raw.get("cancelled") or [])
+            edited = raw.get("edited")
+            return (
+                set(raw.get("notified") or []),
+                set(raw.get("cancelled") or []),
+                edited if isinstance(edited, dict) else {},
+            )
     except Exception:
         pass
-    return set(), set()
+    return set(), set(), {}
 
 
-def save_seen_state(seen_notified: set, seen_cancelled: set):
+def save_seen_state(seen_notified: set, seen_cancelled: set, seen_edited: dict):
     with open(LOCAL_SEEN_PATH, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "notified": sorted(seen_notified),
                 "cancelled": sorted(seen_cancelled),
+                "edited": seen_edited,
             },
             f,
             ensure_ascii=False,
@@ -339,7 +372,7 @@ def check_once(gh_token: str) -> int:
     if not state or not state.get("orders"):
         return 0
 
-    seen_notified, seen_cancelled = load_seen_state()
+    seen_notified, seen_cancelled, seen_edited = load_seen_state()
     wx = None
     notified_now = 0
     changed = False
@@ -351,7 +384,7 @@ def check_once(gh_token: str) -> int:
 
         status = order.get("status")
 
-        # 1. 取消订单通知（即使原订单已通知过，取消也会单独补发一条微信提醒）
+        # 1. 取消订单通知
         if status == "cancelled":
             seen_notified.add(oid)
             if oid in seen_cancelled or order.get("hermesCancelNotifiedAt"):
@@ -372,28 +405,45 @@ def check_once(gh_token: str) -> int:
             continue
 
         # 2. 新订单通知
-        if oid in seen_notified or order.get("hermesNotifiedAt"):
-            continue
-        if status == "ready":
-            seen_notified.add(oid)
+        if oid not in seen_notified and not order.get("hermesNotifiedAt") and status != "ready":
+            if wx is None:
+                wx = load_hermes_weixin_account()
+            resp = send_hermes_weixin_text(wx, format_order_message(order))
+            ret = resp.get("ret", 0)
+            errcode = resp.get("errcode", 0)
+            if ret in (0, None) and errcode in (0, None):
+                order["hermesNotifiedAt"] = int(time.time() * 1000)
+                seen_notified.add(oid)
+                if order.get("editedAt"):
+                    order["hermesEditNotifiedAt"] = order["editedAt"]
+                    seen_edited[oid] = order["editedAt"]
+                changed = True
+                notified_now += 1
+                LOGGER.info("[SENT] 订单 %s (%s) 已通过 Hermes 微信通知饼饼！", oid, order.get("dinerName"))
+            else:
+                LOGGER.warning("[WARN] 微信推送返回异常: %s（若提示 session not ready，请先在微信给 Hermes 发任意一句话激活会话）", resp)
             continue
 
-        if wx is None:
-            wx = load_hermes_weixin_account()
-        resp = send_hermes_weixin_text(wx, format_order_message(order))
-        ret = resp.get("ret", 0)
-        errcode = resp.get("errcode", 0)
-        if ret in (0, None) and errcode in (0, None):
-            order["hermesNotifiedAt"] = int(time.time() * 1000)
-            seen_notified.add(oid)
-            changed = True
-            notified_now += 1
-            LOGGER.info("[SENT] 订单 %s (%s) 已通过 Hermes 微信通知饼饼！", oid, order.get("dinerName"))
-        else:
-            LOGGER.warning("[WARN] 微信推送返回异常: %s（若提示 session not ready，请先在微信给 Hermes 发任意一句话激活会话）", resp)
+        # 3. 订单修改通知（支持多人多次编辑，每次新 editedAt 都会触发一次提醒）
+        edited_at = int(order.get("editedAt") or 0)
+        last_edit_notified = max(int(order.get("hermesEditNotifiedAt") or 0), int(seen_edited.get(oid) or 0))
+        if edited_at > last_edit_notified:
+            if wx is None:
+                wx = load_hermes_weixin_account()
+            resp = send_hermes_weixin_text(wx, format_edit_message(order))
+            ret = resp.get("ret", 0)
+            errcode = resp.get("errcode", 0)
+            if ret in (0, None) and errcode in (0, None):
+                order["hermesEditNotifiedAt"] = edited_at
+                seen_edited[oid] = edited_at
+                changed = True
+                notified_now += 1
+                LOGGER.info("[EDIT SENT] 订单 %s 修改已通过 Hermes 微信通知饼饼！", oid)
+            else:
+                LOGGER.warning("[WARN] 修改微信推送返回异常: %s", resp)
 
     if changed:
-        save_seen_state(seen_notified, seen_cancelled)
+        save_seen_state(seen_notified, seen_cancelled, seen_edited)
         if sha:
             try:
                 push_cloud_state(gh_token, state, sha)

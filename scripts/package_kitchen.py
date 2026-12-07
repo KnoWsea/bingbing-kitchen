@@ -105,7 +105,7 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         apk_mb = os.path.getsize(apk_dst) / (1024.0 * 1024.0)
         print(f"[OK] 保留已发布 Android APK: {apk_dst} ({apk_mb:.2f} MB)")
 
-    # 4. 写入双端安装引导页 docs/index.html（保留 #setup= 邀请链接透传）
+    # 4. 写入双端安装引导页 docs/index.html（支持 #setup=BBK1:... 自动免填配置，不抢跳，Android/iOS 均友好）
     landing_html = f"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -114,11 +114,6 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
   <title>饼饼小厨房 · Android &amp; iOS 安装页</title>
   <link rel="icon" type="image/png" href="./app/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png" />
-  <script>
-    if (location.hash && location.hash.indexOf('setup=') !== -1) {{
-      location.replace('./app/' + location.search + location.hash);
-    }}
-  </script>
   <style>
     * {{ box-sizing: border-box; }}
     body {{
@@ -165,7 +160,33 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
       padding: 4px 13px;
       font-size: 12px;
       font-weight: 800;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
+    }}
+    .setup-badge {{
+      display: none;
+      background: #E8F9F0;
+      border: 1px solid #B5E8CE;
+      color: #1F7A50;
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.5;
+      text-align: left;
+      margin-bottom: 14px;
+    }}
+    .setup-badge.show {{ display: block; }}
+    .setup-copy-btn {{
+      margin-top: 6px;
+      display: inline-block;
+      background: #fff;
+      border: 1px solid #96DBB8;
+      color: #1F7A50;
+      border-radius: 10px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
     }}
     a.btn {{
       display: block;
@@ -214,15 +235,20 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
     <div class="sub-title">49 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
     <div id="ver" class="pill">v{version} · 支持免重装热更新</div>
 
+    <div id="setupBadge" class="setup-badge">
+      <div id="setupBadgeText">✅ 已附带家庭专属配置（免填 Token），下载安装或直接打开即可共享点单！</div>
+      <button id="copySetupBtn" type="button" class="setup-copy-btn">复制激活口令（备用）</button>
+    </div>
+
     <a id="apkBtn" class="btn" href="https://fastly.jsdelivr.net/gh/KnoWsea/bingbing-kitchen@main/docs/releases/{apk_name}">
       Android 下载安装 APK（国内高速）
     </a>
     <div class="tip">
       <strong>安卓安装提示：</strong><br />
-      点击上方红色按钮直接下载安装（约 8 MB）；安装后可在 App「设置 → 检查更新」免重装秒级热更新菜谱与新功能。
+      点击上方红色按钮直接下载安装（约 8 MB）；打开后会自动弹窗提示秒级热更新到最新版本。
     </div>
 
-    <a class="btn btn-ios" href="./app/">
+    <a id="iosBtn" class="btn btn-ios" href="./app/">
       iPhone / iPad / 网页直接打开
     </a>
     <div class="tip">
@@ -236,14 +262,55 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
     </div>
   </div>
   <script>
-    fetch('./version.json?t=' + Date.now()).then(r => r.json()).then(d => {{
-      if (d.appVersion) {{
-        document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 49 道私房菜 + 搞搞九月';
+    (function () {{
+      var hash = location.hash || '';
+      var m = hash.match(/setup=([^&]+)/);
+      var setupCode = m ? decodeURIComponent(m[1]) : '';
+      var apkBtn = document.getElementById('apkBtn');
+      var iosBtn = document.getElementById('iosBtn');
+      var badge = document.getElementById('setupBadge');
+      var badgeText = document.getElementById('setupBadgeText');
+      var copyBtn = document.getElementById('copySetupBtn');
+
+      function copyStr(text) {{
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {{
+          navigator.clipboard.writeText(text).catch(function () {{}});
+        }}
+        try {{
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }} catch (e) {{}}
       }}
-      if (d.androidDownloadUrl) {{
-        document.getElementById('apkBtn').href = d.androidDownloadUrl;
+
+      if (setupCode) {{
+        badge.classList.add('show');
+        iosBtn.href = './app/#setup=' + encodeURIComponent(setupCode);
+        apkBtn.addEventListener('click', function () {{
+          copyStr(setupCode);
+          badgeText.textContent = '✅ 已自动复制家庭免配置口令到剪贴板！安装完打开 App 会自动激活，或在设置点「粘贴链接激活」。';
+        }});
+        copyBtn.addEventListener('click', function () {{
+          copyStr(setupCode);
+          copyBtn.textContent = '✓ 已复制激活口令';
+        }});
       }}
-    }}).catch(() => {{}});
+
+      fetch('./version.json?t=' + Date.now()).then(function (r) {{ return r.json(); }}).then(function (d) {{
+        if (d.appVersion) {{
+          document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 49 道私房菜 + 搞搞九月';
+        }}
+        if (d.androidDownloadUrl) {{
+          apkBtn.href = d.androidDownloadUrl;
+        }}
+      }}).catch(function () {{}});
+    }})();
   </script>
 </body>
 </html>
@@ -275,10 +342,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "日历选时间 · 取消订单微信通知 · 弹窗秒更",
+        "releaseTitle": "家庭共享点单可多人编辑 · 复制下载链接免填配置",
         "releaseNotes": [
-            "下单支持日历选日期与餐次，订单页精简为纯点单记录并新增「取消订单」双通道微信通知",
-            "设置页大幅精简并支持更清晰的 Token 校验提示，新增打开自动检测与顶部弹窗一键热更新",
+            "订单页支持家庭多人共同查看与直接编辑（加菜/删菜/改份数/改日历用餐时间/改口味），修改后云端同步并双通道微信通知大厨",
+            "设置页新增「复制下载链接」，自动附带家庭免填配置；下载页支持直接装 APK 并自动带口令",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,
