@@ -354,10 +354,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "清空测试订单并支持多端自动防复活同步",
+        "releaseTitle": "后厨上架私房新菜支持上传菜品封面",
         "releaseNotes": [
-            "新增云端历史订单清空水位线机制，所有手机同步后自动清掉旧测试订单，绝不复活",
-            "保留 v1.3.9 微信通知文案与乐观单次 PUT 极速下单优化",
+            "大厨后厨管理上架新菜时新增「上传封面」选项，自动居中裁切为方图轻量压缩，不上传则自动配默认手绘封面",
+            "已上架的自定义私房菜也支持随时点击相机图标一键更换封面，全家人云端实时同步展示",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,

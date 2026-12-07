@@ -120,7 +120,14 @@ interface KitchenContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   toggleSoldOut: (dishId: string) => Promise<void>;
-  addCustomDish: (dish: { name: string; category: DishCategory; desc: string; spicy: 0 | 1 | 2 }) => Promise<void>;
+  addCustomDish: (dish: {
+    name: string;
+    category: DishCategory;
+    desc: string;
+    spicy: 0 | 1 | 2;
+    cover?: string;
+  }) => Promise<void>;
+  updateCustomDishCover: (dishId: string, cover: string) => Promise<void>;
   removeCustomDish: (dishId: string) => Promise<void>;
   saveSyncConfig: (cfg: CloudSyncConfig | null) => Promise<void>;
   syncNow: (manual?: boolean) => Promise<void>;
@@ -780,9 +787,15 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const addCustomDish = useCallback(
-    async (dish: { name: string; category: DishCategory; desc: string; spicy: 0 | 1 | 2 }) => {
+    async (dish: {
+      name: string;
+      category: DishCategory;
+      desc: string;
+      spicy: 0 | 1 | 2;
+      cover?: string;
+    }) => {
       const now = Date.now();
-      // 根据分类借用一张同分类温暖手绘封面作为默认封面，保证视觉始终统一美观
+      // 根据分类借用一张同分类温暖手绘封面作为默认封面，若用户上传了实拍封面则优先使用上传封面
       const fallbackByCat: Record<DishCategory, string> = {
         大荤: './dishes/d04.webp',
         小荤: './dishes/d13.webp',
@@ -793,7 +806,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         id: `custom-${now.toString(36)}`,
         name: dish.name.trim(),
         category: dish.category,
-        cover: fallbackByCat[dish.category],
+        cover: dish.cover?.trim() || fallbackByCat[dish.category],
         desc: dish.desc.trim() || '饼饼大厨私房新品，现点现做',
         tags: ['新品'],
         spicy: dish.spicy,
@@ -807,6 +820,25 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       persistState(nextState);
       await pushStateToCloud(nextState, `menu: add custom dish ${newDish.name}`);
       showToast(`已上架新品「${newDish.name}」`);
+    },
+    [persistState, pushStateToCloud, showToast]
+  );
+
+  const updateCustomDishCover = useCallback(
+    async (dishId: string, cover: string) => {
+      const target = (cloudStateRef.current.customDishes ?? []).find((d) => d.id === dishId);
+      if (!target) return;
+      const now = Date.now();
+      const nextState: KitchenCloudState = {
+        ...cloudStateRef.current,
+        updatedAt: now,
+        customDishes: (cloudStateRef.current.customDishes ?? []).map((d) =>
+          d.id === dishId ? { ...d, cover } : d
+        ),
+      };
+      persistState(nextState);
+      await pushStateToCloud(nextState, `menu: update cover ${target.name}`);
+      showToast(`已更新「${target.name}」封面`);
     },
     [persistState, pushStateToCloud, showToast]
   );
@@ -886,6 +918,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateOrderStatus,
         toggleSoldOut,
         addCustomDish,
+        updateCustomDishCover,
         removeCustomDish,
         saveSyncConfig,
         syncNow,

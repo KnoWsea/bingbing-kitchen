@@ -1,15 +1,15 @@
 {
-  "appVersion": "1.3.10",
-  "versionCode": 140,
-  "bundleVersion": "1.3.10",
-  "bundleUrl": "ota/bundle-v1.3.10.zip",
+  "appVersion": "1.3.11",
+  "versionCode": 141,
+  "bundleVersion": "1.3.11",
+  "bundleUrl": "ota/bundle-v1.3.11.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.10.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.10.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.10.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.10.zip",
-    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.10.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.10.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.11.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.11.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.11.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.11.zip",
+    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.11.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.11.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
   "androidDownloadUrls": [
@@ -23,11 +23,11 @@
   ],
   "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
   "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-  "releaseTitle": "清空测试订单并支持多端自动防复活同步",
+  "releaseTitle": "后厨上架私房新菜支持上传菜品封面",
   "releaseNotes": [
-    "新增云端历史订单清空水位线机制，所有手机同步后自动清掉旧测试订单，绝不复活",
-    "保留 v1.3.9 微信通知文案与乐观单次 PUT 极速下单优化"
+    "大厨后厨管理上架新菜时新增「上传封面」选项，自动居中裁切为方图轻量压缩，不上传则自动配默认手绘封面",
+    "已上架的自定义私房菜也支持随时点击相机图标一键更换封面，全家人云端实时同步展示"
   ],
-  "updatedAt": "2026-12-07T19:04:21+08:00",
+  "updatedAt": "2026-12-07T19:20:18+08:00",
   "dishCount": 49
 }

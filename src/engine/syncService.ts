@@ -87,15 +87,16 @@ export function mergeCloudStates(
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 120);
 
-  // 售罄列表与自定义菜品按 updatedAt 较新者优先，自定义菜按 ID 合并防丢
+  // 售罄列表与自定义菜品按 updatedAt 较新者优先，自定义菜按 ID 合并防丢且支持更新封面同步
+  const localNewer = (local.updatedAt ?? 0) >= (remote.updatedAt ?? 0);
   const dishMap = new Map<string, Dish>();
-  for (const d of [...(remote.customDishes ?? []), ...(local.customDishes ?? [])]) {
+  const orderedCustom = localNewer
+    ? [...(remote.customDishes ?? []), ...(local.customDishes ?? [])]
+    : [...(local.customDishes ?? []), ...(remote.customDishes ?? [])];
+  for (const d of orderedCustom) {
     dishMap.set(d.id, d);
   }
-  const soldOutIds =
-    (local.updatedAt ?? 0) >= (remote.updatedAt ?? 0)
-      ? local.soldOutIds ?? []
-      : remote.soldOutIds ?? [];
+  const soldOutIds = localNewer ? local.soldOutIds ?? [] : remote.soldOutIds ?? [];
 
   return {
     version: 1,

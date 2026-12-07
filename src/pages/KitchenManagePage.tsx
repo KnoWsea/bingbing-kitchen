@@ -1,26 +1,115 @@
-import React, { useMemo, useState } from 'react';
-import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Camera, Eye, EyeOff, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
 import { DISH_CATEGORIES } from '../data/menu';
 import { useKitchen } from '../store/useKitchenStore';
 import type { DishCategory } from '../types';
 
+/**
+ * 将上传的菜品实拍图居中裁剪为 360x360 方图轻量 JPEG（约 20–38 KB），
+ * 既保证菜单卡片清晰饱满，又不会拖慢云端订单与菜单同步
+ */
+async function compressDishCover(file: File): Promise<string> {
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('暂不支持该图片格式'));
+    el.src = rawUrl;
+  });
+
+  const srcW = img.naturalWidth || img.width || 1;
+  const srcH = img.naturalHeight || img.height || 1;
+  const side = Math.min(srcW, srcH);
+  const sx = Math.floor((srcW - side) / 2);
+  const sy = Math.floor((srcH - side) / 2);
+  const target = Math.min(360, side);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = target;
+  canvas.height = target;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法初始化图片画布');
+  ctx.fillStyle = '#FFF9F1';
+  ctx.fillRect(0, 0, target, target);
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, target, target);
+
+  let dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+  if (dataUrl.length > 52_000) {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+  }
+  return dataUrl;
+}
+
 export const KitchenManagePage: React.FC = () => {
-  const { dishes, soldOutSet, toggleSoldOut, addCustomDish, removeCustomDish, showToast } =
-    useKitchen();
+  const {
+    dishes,
+    soldOutSet,
+    toggleSoldOut,
+    addCustomDish,
+    updateCustomDishCover,
+    removeCustomDish,
+    showToast,
+  } = useKitchen();
 
   const [selectedCat, setSelectedCat] = useState<'全部' | DishCategory>('全部');
   const [nameDraft, setNameDraft] = useState('');
   const [catDraft, setCatDraft] = useState<DishCategory>('小荤');
   const [descDraft, setDescDraft] = useState('');
   const [spicyDraft, setSpicyDraft] = useState<0 | 1 | 2>(0);
+  const [coverDraft, setCoverDraft] = useState('');
+  const [processingCover, setProcessingCover] = useState(false);
+  const [updatingDishId, setUpdatingDishId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const editCoverInputRef = useRef<HTMLInputElement | null>(null);
+  const editCoverTargetIdRef = useRef<string | null>(null);
 
   const filtered = useMemo(
     () =>
       selectedCat === '全部' ? dishes : dishes.filter((d) => d.category === selectedCat),
     [dishes, selectedCat]
   );
+
+  const handleSelectCover = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setProcessingCover(true);
+    try {
+      const compressed = await compressDishCover(file);
+      setCoverDraft(compressed);
+      showToast('封面图已就绪');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '封面处理失败');
+    } finally {
+      setProcessingCover(false);
+      if (coverInputRef.current) coverInputRef.current.value = '';
+    }
+  };
+
+  const handleReplaceDishCover = async (files: FileList | null) => {
+    const file = files?.[0];
+    const targetId = editCoverTargetIdRef.current;
+    if (!file || !targetId) return;
+    setUpdatingDishId(targetId);
+    try {
+      const compressed = await compressDishCover(file);
+      await updateCustomDishCover(targetId, compressed);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '更换封面失败');
+    } finally {
+      setUpdatingDishId(null);
+      editCoverTargetIdRef.current = null;
+      if (editCoverInputRef.current) editCoverInputRef.current.value = '';
+    }
+  };
 
   const handleAddDish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,10 +124,12 @@ export const KitchenManagePage: React.FC = () => {
         category: catDraft,
         desc: descDraft.trim(),
         spicy: spicyDraft,
+        cover: coverDraft || undefined,
       });
       setNameDraft('');
       setDescDraft('');
       setSpicyDraft(0);
+      setCoverDraft('');
     } finally {
       setAdding(false);
     }
@@ -69,6 +160,76 @@ export const KitchenManagePage: React.FC = () => {
           <Plus className="h-4 w-4 text-[#D9534F]" />
           加一道私房新菜
         </div>
+
+        {/* 上传菜品封面（可选） */}
+        <div className="flex items-center gap-3 rounded-2xl border border-[var(--border-soft)] bg-[#FFF9F1] p-2.5">
+          <input
+            ref={coverInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => void handleSelectCover(e.target.files)}
+          />
+          {coverDraft ? (
+            <div className="relative h-16 w-16 shrink-0 rounded-2xl overflow-hidden border border-[#EBD5BC] bg-white">
+              <img src={coverDraft} alt="菜品封面预览" className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => setCoverDraft('')}
+                aria-label="移除封面"
+                className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#3D261C]/80 text-white cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={processingCover}
+              onClick={() => coverInputRef.current?.click()}
+              className="flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-1.5 border-dashed border-[#DFC7AF] bg-white text-[#8C705F] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer active:scale-95 disabled:opacity-60"
+            >
+              {processingCover ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <>
+                  <Camera className="h-5 w-5" />
+                  <span className="text-[10px] font-extrabold">传封面</span>
+                </>
+              )}
+            </button>
+          )}
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="text-xs font-extrabold text-[#3D261C]">菜品封面（可选）</div>
+            <p className="text-[11px] font-semibold text-[#8C705F] leading-snug">
+              {coverDraft
+                ? '已自动裁切压缩为方图，上架后会同步展示给全家人'
+                : '支持从相册选图或拍照，不上传则自动配默认手绘封面'}
+            </p>
+            <div className="flex items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                disabled={processingCover}
+                onClick={() => coverInputRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded-xl bg-white border border-[#EBD5BC] px-2.5 py-1 text-[11px] font-extrabold text-[#5D4336] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer active:scale-95 disabled:opacity-60"
+              >
+                <Camera className="h-3 w-3" />
+                {processingCover ? '处理中...' : coverDraft ? '更换封面' : '上传封面'}
+              </button>
+              {coverDraft && (
+                <button
+                  type="button"
+                  onClick={() => setCoverDraft('')}
+                  className="text-[11px] font-bold text-[#9A7F6E] hover:text-[#D9534F] cursor-pointer"
+                >
+                  恢复默认
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <input
             type="text"
@@ -126,10 +287,10 @@ export const KitchenManagePage: React.FC = () => {
             ))}
             <button
               type="submit"
-              disabled={adding}
-              className="bistro-btn-primary px-4 py-2 text-xs font-extrabold"
+              disabled={adding || processingCover}
+              className="bistro-btn-primary px-4 py-2 text-xs font-extrabold disabled:opacity-60"
             >
-              上架
+              {adding ? '上架中' : '上架'}
             </button>
           </div>
         </div>
@@ -137,6 +298,13 @@ export const KitchenManagePage: React.FC = () => {
 
       {/* 菜品上下架开关 */}
       <section className="space-y-2.5">
+        <input
+          ref={editCoverInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => void handleReplaceDishCover(e.target.files)}
+        />
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
           {(['全部', ...DISH_CATEGORIES] as Array<'全部' | DishCategory>).map((c) => (
             <button
@@ -185,14 +353,33 @@ export const KitchenManagePage: React.FC = () => {
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   {dish.isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => void removeCustomDish(dish.id)}
-                      className="flex h-8 w-8 items-center justify-center rounded-xl text-[#9A7F6E] hover:text-[#D9534F] cursor-pointer"
-                      aria-label={`删除 ${dish.name}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={updatingDishId === dish.id}
+                        onClick={() => {
+                          editCoverTargetIdRef.current = dish.id;
+                          editCoverInputRef.current?.click();
+                        }}
+                        className="flex h-8 w-8 items-center justify-center rounded-xl text-[#9A7F6E] hover:text-[#B5650D] cursor-pointer disabled:opacity-50"
+                        aria-label={`更换 ${dish.name} 封面`}
+                        title="更换封面"
+                      >
+                        {updatingDishId === dish.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Camera className="h-4 w-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeCustomDish(dish.id)}
+                        className="flex h-8 w-8 items-center justify-center rounded-xl text-[#9A7F6E] hover:text-[#D9534F] cursor-pointer"
+                        aria-label={`删除 ${dish.name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
