@@ -1,9 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Camera, Eye, EyeOff, Loader2, Plus, Trash2, X } from 'lucide-react';
+import { Camera, ChefHat, ChevronDown, ChevronUp, Eye, EyeOff, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
 import { DISH_CATEGORIES } from '../data/menu';
 import { useKitchen } from '../store/useKitchenStore';
-import type { DishCategory } from '../types';
+import type { DishCategory, DishRecipe } from '../types';
 
 /**
  * 将上传的菜品实拍图居中裁剪为 360x360 方图轻量 JPEG（约 20–38 KB），
@@ -64,6 +64,11 @@ export const KitchenManagePage: React.FC = () => {
   const [descDraft, setDescDraft] = useState('');
   const [spicyDraft, setSpicyDraft] = useState<0 | 1 | 2>(0);
   const [coverDraft, setCoverDraft] = useState('');
+  const [showRecipeFields, setShowRecipeFields] = useState(false);
+  const [prepDraft, setPrepDraft] = useState('');
+  const [ingDraft, setIngDraft] = useState('');
+  const [stepsDraft, setStepsDraft] = useState('');
+  const [tipDraft, setTipDraft] = useState('');
   const [processingCover, setProcessingCover] = useState(false);
   const [updatingDishId, setUpdatingDishId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -119,17 +124,41 @@ export const KitchenManagePage: React.FC = () => {
     }
     setAdding(true);
     try {
+      const ingredients = ingDraft
+        .split(/[\n、，,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const steps = stepsDraft
+        .split('\n')
+        .map((s) => s.replace(/^\d+[.、)）]\s*/, '').trim())
+        .filter(Boolean);
+      const recipe: DishRecipe | undefined =
+        ingredients.length > 0 || steps.length > 0
+          ? {
+              ...(prepDraft.trim() ? { prepTime: prepDraft.trim() } : {}),
+              difficulty: '私房新品',
+              ingredients,
+              steps,
+              ...(tipDraft.trim() ? { tip: tipDraft.trim() } : {}),
+            }
+          : undefined;
       await addCustomDish({
         name: nameDraft.trim(),
         category: catDraft,
         desc: descDraft.trim(),
         spicy: spicyDraft,
         cover: coverDraft || undefined,
+        recipe,
       });
       setNameDraft('');
       setDescDraft('');
       setSpicyDraft(0);
       setCoverDraft('');
+      setPrepDraft('');
+      setIngDraft('');
+      setStepsDraft('');
+      setTipDraft('');
+      setShowRecipeFields(false);
     } finally {
       setAdding(false);
     }
@@ -293,6 +322,54 @@ export const KitchenManagePage: React.FC = () => {
               {adding ? '上架中' : '上架'}
             </button>
           </div>
+        </div>
+
+        {/* 可选折叠：顺手录入私房做法 */}
+        <div className="pt-1 border-t border-[var(--border-soft)]">
+          <button
+            type="button"
+            onClick={() => setShowRecipeFields((v) => !v)}
+            className="w-full pt-1.5 flex items-center justify-between text-xs font-extrabold text-[#8C5B32] cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ChefHat className="h-3.5 w-3.5 text-[#D9534F]" />
+              添加私房做法（可选，点开菜品详情可见）
+            </span>
+            {showRecipeFields ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+
+          {showRecipeFields && (
+            <div className="mt-2.5 space-y-2">
+              <input
+                type="text"
+                value={prepDraft}
+                onChange={(e) => setPrepDraft(e.target.value)}
+                placeholder="预计耗时（如：20 分钟）"
+                className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)]"
+              />
+              <textarea
+                rows={2}
+                value={ingDraft}
+                onChange={(e) => setIngDraft(e.target.value)}
+                placeholder="准备食材（用逗号、顿号或换行分隔，如：排骨 500克、冰糖 20克、陈醋 3勺）"
+                className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)] resize-y"
+              />
+              <textarea
+                rows={3}
+                value={stepsDraft}
+                onChange={(e) => setStepsDraft(e.target.value)}
+                placeholder={'制作步骤（每行一步）\n1. 排骨冷水焯水洗净\n2. 炒糖色下排骨翻炒加醋焖熟收汁'}
+                className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] leading-relaxed outline-none focus:border-[var(--primary)] resize-y"
+              />
+              <input
+                type="text"
+                value={tipDraft}
+                onChange={(e) => setTipDraft(e.target.value)}
+                placeholder="大厨小贴士（可选）"
+                className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)]"
+              />
+            </div>
+          )}
         </div>
       </form>
 

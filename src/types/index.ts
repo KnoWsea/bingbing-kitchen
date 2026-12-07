@@ -1,5 +1,18 @@
 export type DishCategory = '大荤' | '小荤' | '素' | '汤';
 
+export interface DishRecipe {
+  /** 预计耗时，如 "25 分钟" */
+  prepTime?: string;
+  /** 难度，如 "家常快手" / "进阶硬菜" */
+  difficulty?: string;
+  /** 主料与常用调味清单 */
+  ingredients: string[];
+  /** 分步做法 */
+  steps: string[];
+  /** 大厨小贴士 */
+  tip?: string;
+}
+
 export interface Dish {
   id: string;
   name: string;
@@ -10,6 +23,8 @@ export interface Dish {
   spicy?: 0 | 1 | 2;
   /** 是否用户后厨自定义新增菜 */
   isCustom?: boolean;
+  /** 私房做法（内置菜默认读取 recipes.ts，可由大厨自定义修改） */
+  recipe?: DishRecipe;
 }
 
 export interface CartItem {
@@ -86,6 +101,8 @@ export interface KitchenCloudState {
   orders: KitchenOrder[];
   soldOutIds: string[];
   customDishes: Dish[];
+  /** 大厨对任意菜品自定义的私房做法（按菜品 ID 索引，多端云同步） */
+  customRecipes?: Record<string, DishRecipe>;
 }
 
 export interface AppPreferences {

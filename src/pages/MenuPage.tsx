@@ -4,10 +4,13 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChefHat,
+  Clock,
   Copy,
   Dices,
   Flame,
   KeyRound,
+  Lightbulb,
   Loader2,
   Minus,
   Pencil,
@@ -18,6 +21,7 @@ import {
   ShoppingBasket,
   Sparkles,
   Trash2,
+  Utensils,
   X,
 } from 'lucide-react';
 import { DISH_CATEGORIES, FLAVOR_TAGS } from '../data/menu';
@@ -33,7 +37,7 @@ import {
   type MealPeriod,
 } from '../engine/orderUtils';
 import { useKitchen } from '../store/useKitchenStore';
-import type { Dish, DishCategory, KitchenOrder, OrderDishSnapshot, PushResult } from '../types';
+import type { Dish, DishCategory, DishRecipe, KitchenOrder, OrderDishSnapshot, PushResult } from '../types';
 
 interface MenuPageProps {
   onGoOrders: () => void;
@@ -95,12 +99,20 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
     clearCart,
     submitOrder,
     editOrder,
+    saveDishRecipe,
     showToast,
   } = useKitchen();
 
   const [selectedCat, setSelectedCat] = useState<CategoryFilter>('全部');
   const [query, setQuery] = useState('');
-  const [detailDish, setDetailDish] = useState<Dish | null>(null);
+  const [detailDishId, setDetailDishId] = useState<string | null>(null);
+  const [editingRecipe, setEditingRecipe] = useState(false);
+  const [recipePrepDraft, setRecipePrepDraft] = useState('');
+  const [recipeDiffDraft, setRecipeDiffDraft] = useState('');
+  const [recipeIngDraft, setRecipeIngDraft] = useState('');
+  const [recipeStepsDraft, setRecipeStepsDraft] = useState('');
+  const [recipeTipDraft, setRecipeTipDraft] = useState('');
+  const [savingRecipe, setSavingRecipe] = useState(false);
   const menuListTopRef = useRef<HTMLDivElement | null>(null);
   const dinerInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -155,6 +167,57 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
   }, [cart]);
 
   const dishById = useMemo(() => new Map(dishes.map((d) => [d.id, d])), [dishes]);
+  const detailDish = detailDishId ? dishById.get(detailDishId) ?? null : null;
+
+  const openDishDetail = (dish: Dish) => {
+    setDetailDishId(dish.id);
+    setEditingRecipe(false);
+  };
+
+  const closeDishDetail = () => {
+    setDetailDishId(null);
+    setEditingRecipe(false);
+  };
+
+  const startEditRecipe = (dish: Dish) => {
+    const r = dish.recipe;
+    setRecipePrepDraft(r?.prepTime || '');
+    setRecipeDiffDraft(r?.difficulty || '');
+    setRecipeIngDraft((r?.ingredients || []).join('\n'));
+    setRecipeStepsDraft((r?.steps || []).join('\n'));
+    setRecipeTipDraft(r?.tip || '');
+    setEditingRecipe(true);
+  };
+
+  const handleSaveRecipe = async () => {
+    if (!detailDish) return;
+    const ingredients = recipeIngDraft
+      .split(/[\n、，,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const steps = recipeStepsDraft
+      .split('\n')
+      .map((s) => s.replace(/^\d+[.、)）]\s*/, '').trim())
+      .filter(Boolean);
+    if (ingredients.length === 0 && steps.length === 0) {
+      showToast('请至少填写食材或制作步骤');
+      return;
+    }
+    const nextRecipe: DishRecipe = {
+      ...(recipePrepDraft.trim() ? { prepTime: recipePrepDraft.trim() } : {}),
+      ...(recipeDiffDraft.trim() ? { difficulty: recipeDiffDraft.trim() } : {}),
+      ingredients,
+      steps,
+      ...(recipeTipDraft.trim() ? { tip: recipeTipDraft.trim() } : {}),
+    };
+    setSavingRecipe(true);
+    try {
+      await saveDishRecipe(detailDish.id, nextRecipe);
+      setEditingRecipe(false);
+    } finally {
+      setSavingRecipe(false);
+    }
+  };
 
   const categoryCounts = useMemo(() => {
     const m: Record<string, number> = { 全部: dishes.length };
@@ -503,7 +566,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
                 return (
                   <article
                     key={dish.id}
-                    onClick={() => setDetailDish(dish)}
+                    onClick={() => openDishDetail(dish)}
                     className={`bistro-card p-2.5 sm:p-3 flex gap-2.5 sm:gap-3 transition-all cursor-pointer hover:border-[#E2C2A8] ${
                       isSoldOut ? 'opacity-60' : ''
                     } ${qty > 0 ? 'ring-2 ring-[var(--primary)]/35 border-[var(--primary)]/60' : ''}`}
@@ -635,25 +698,27 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
         </div>
       )}
 
-      {/* 菜品大图详情弹窗 */}
+      {/* 菜品详情与私房做法弹窗 */}
       {detailDish && (
         <div
           className="fixed inset-0 z-50 bg-[#3D261C]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setDetailDish(null)}
+          onClick={closeDishDetail}
         >
           <div
-            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] bg-[#FFF9F1] overflow-hidden shadow-2xl animate-pop-up"
+            className="w-full max-w-md max-h-[90vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[#FFF9F1] overflow-hidden shadow-2xl animate-pop-up"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative aspect-square w-full bg-[#FFF3E4]">
+            {/* 顶部菜品封面 */}
+            <div className="relative h-48 sm:h-56 w-full shrink-0 bg-[#FFF3E4]">
               <img
                 src={detailDish.cover}
                 alt={detailDish.name}
                 className="h-full w-full object-cover"
               />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#3D261C]/45 to-transparent" />
               <button
                 type="button"
-                onClick={() => setDetailDish(null)}
+                onClick={closeDishDetail}
                 className="absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full bg-[#3D261C]/65 text-white cursor-pointer"
                 aria-label="关闭详情"
               >
@@ -664,11 +729,20 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
               </span>
             </div>
 
-            <div className="p-5 space-y-4">
+            {/* 可滚动详情与私房做法内容区 */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xl font-extrabold text-[#3D261C]">{detailDish.name}</h3>
-                  <div className="flex gap-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-xl font-extrabold text-[#3D261C]">{detailDish.name}</h3>
+                    {detailDish.spicy ? (
+                      <span className="inline-flex items-center text-[#D9534F]" title="带辣度">
+                        <Flame className="h-4 w-4 fill-[#D9534F]/20" />
+                        {detailDish.spicy === 2 && <Flame className="h-4 w-4 -ml-1 fill-[#D9534F]/30" />}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex gap-1 flex-wrap">
                     {detailDish.tags.map((t) => (
                       <span
                         key={t}
@@ -684,6 +758,162 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
                 </p>
               </div>
 
+              {/* 私房做法卡片 */}
+              <div className="rounded-2xl bg-white border border-[var(--border-soft)] p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <ChefHat className="h-4 w-4 text-[#D9534F] shrink-0" />
+                    <span className="text-sm font-extrabold text-[#3D261C]">私房做法</span>
+                    {!editingRecipe && detailDish.recipe?.prepTime && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FFF5E4] px-2 py-0.5 text-[10px] font-extrabold text-[#B5650D]">
+                        <Clock className="h-2.5 w-2.5" />
+                        {detailDish.recipe.prepTime}
+                      </span>
+                    )}
+                    {!editingRecipe && detailDish.recipe?.difficulty && (
+                      <span className="rounded-full bg-[#E8F9F0] px-2 py-0.5 text-[10px] font-extrabold text-[#217D53]">
+                        {detailDish.recipe.difficulty}
+                      </span>
+                    )}
+                  </div>
+
+                  {!editingRecipe && (
+                    <button
+                      type="button"
+                      onClick={() => startEditRecipe(detailDish)}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-[#FFF7EC] border border-[#F1DFC7] px-2.5 py-1 text-[11px] font-extrabold text-[#8C5B32] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      {detailDish.recipe ? '改做法' : '写做法'}
+                    </button>
+                  )}
+                </div>
+
+                {editingRecipe ? (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={recipePrepDraft}
+                        onChange={(e) => setRecipePrepDraft(e.target.value)}
+                        placeholder="耗时（如 20 分钟）"
+                        className="rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
+                      />
+                      <input
+                        type="text"
+                        value={recipeDiffDraft}
+                        onChange={(e) => setRecipeDiffDraft(e.target.value)}
+                        placeholder="难度（如 家常快手）"
+                        className="rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
+                      />
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-extrabold text-[#7D6354]">准备食材（换行或逗号分隔）</span>
+                      <textarea
+                        rows={2}
+                        value={recipeIngDraft}
+                        onChange={(e) => setRecipeIngDraft(e.target.value)}
+                        placeholder="如：五花肉 500克、冰糖 20克、生抽 2勺"
+                        className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)] resize-y"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-extrabold text-[#7D6354]">制作步骤（每行一步）</span>
+                      <textarea
+                        rows={4}
+                        value={recipeStepsDraft}
+                        onChange={(e) => setRecipeStepsDraft(e.target.value)}
+                        placeholder={'冷水下锅加葱姜料酒焯水\n小火炒糖色翻炒上色\n加开水小火慢炖 45 分钟收汁'}
+                        className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] leading-relaxed outline-none focus:border-[var(--primary)] resize-y"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={recipeTipDraft}
+                      onChange={(e) => setRecipeTipDraft(e.target.value)}
+                      placeholder="大厨小贴士（可选）"
+                      className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)]"
+                    />
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={savingRecipe}
+                        onClick={() => setEditingRecipe(false)}
+                        className="bistro-btn-soft px-3.5 py-2 text-xs font-bold text-[#7D6354]"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingRecipe}
+                        onClick={() => void handleSaveRecipe()}
+                        className="bistro-btn-primary px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-60"
+                      >
+                        {savingRecipe ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                        保存做法
+                      </button>
+                    </div>
+                  </div>
+                ) : detailDish.recipe ? (
+                  <div className="space-y-3.5">
+                    {/* 食材清单 */}
+                    {detailDish.recipe.ingredients.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1 text-xs font-extrabold text-[#6F5546]">
+                          <Utensils className="h-3.5 w-3.5 text-[#E8922D]" />
+                          准备食材
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {detailDish.recipe.ingredients.map((ing, idx) => (
+                            <span
+                              key={idx}
+                              className="rounded-xl bg-[#FFF7EC] border border-[#F1DFC7] px-2.5 py-1 text-[11px] font-bold text-[#5D4336]"
+                            >
+                              {ing}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 制作步骤 */}
+                    {detailDish.recipe.steps.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-extrabold text-[#6F5546]">制作步骤</div>
+                        <ol className="space-y-2">
+                          {detailDish.recipe.steps.map((step, idx) => (
+                            <li key={idx} className="flex items-start gap-2.5 text-xs sm:text-[13px] leading-relaxed text-[#3D261C] font-medium">
+                              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFF0ED] border border-[#F7C6BF] text-[10px] font-black text-[#C43E3A] tabular-nums">
+                                {idx + 1}
+                              </span>
+                              <span className="flex-1">{step}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+
+                    {/* 大厨小贴士 */}
+                    {detailDish.recipe.tip && (
+                      <div className="rounded-xl bg-[#FFFBEA] border border-[#F3DF9E] px-3 py-2.5 flex items-start gap-2 text-xs leading-relaxed text-[#6B4E1B] font-medium">
+                        <Lightbulb className="h-4 w-4 shrink-0 text-[#D89614] mt-0.5" />
+                        <span>
+                          <strong className="font-extrabold text-[#9A650C]">大厨贴士：</strong>
+                          {detailDish.recipe.tip}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs font-medium text-[#9A7F6E] leading-relaxed">
+                    这道私房新品还没记录做法哦，点右上角「写做法」随时补上，全家人点开就能看～
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* 底部固定操作栏 */}
+            <div className="shrink-0 border-t border-[var(--border-soft)] bg-[#FFF9F1] px-5 py-3.5 safe-bottom">
               {soldOutSet.has(detailDish.id) ? (
                 <div className="rounded-2xl bg-[#F2E9DF] py-3 text-center text-sm font-extrabold text-[#8C705F]">
                   大厨标记：今天暂缺食材
@@ -693,13 +923,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) 
                   type="button"
                   onClick={() => {
                     addToCart(detailDish.id, 1);
-                    setDetailDish(null);
+                    closeDishDetail();
                     showToast(`已把「${detailDish.name}」放进菜篮`);
                   }}
                   className="bistro-btn-primary w-full py-3.5 text-sm font-extrabold flex items-center justify-center gap-1.5"
                 >
                   <Plus className="h-4 w-4" strokeWidth={3} />
-                  加入菜篮
+                  加入菜篮{(qtyMap.get(detailDish.id) ?? 0) > 0 ? `（已选 ${qtyMap.get(detailDish.id)} 份）` : ''}
                 </button>
               )}
             </div>

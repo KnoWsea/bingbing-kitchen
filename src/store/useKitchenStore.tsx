@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_DISHES } from '../data/menu';
+import { DEFAULT_DISH_RECIPES } from '../data/recipes';
 import {
   decodeKitchenInviteCode,
   extractInviteFromLocation,
@@ -26,6 +27,7 @@ import type {
   CloudSyncConfig,
   Dish,
   DishCategory,
+  DishRecipe,
   KitchenCloudState,
   KitchenOrder,
   OrderDishSnapshot,
@@ -126,8 +128,10 @@ interface KitchenContextValue {
     desc: string;
     spicy: 0 | 1 | 2;
     cover?: string;
+    recipe?: DishRecipe;
   }) => Promise<void>;
   updateCustomDishCover: (dishId: string, cover: string) => Promise<void>;
+  saveDishRecipe: (dishId: string, recipe: DishRecipe | null) => Promise<void>;
   removeCustomDish: (dishId: string) => Promise<void>;
   saveSyncConfig: (cfg: CloudSyncConfig | null) => Promise<void>;
   syncNow: (manual?: boolean) => Promise<void>;
@@ -352,10 +356,13 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [syncConfig, persistState]
   );
 
-  const dishes = useMemo(
-    () => [...DEFAULT_DISHES, ...(cloudState.customDishes ?? [])],
-    [cloudState.customDishes]
-  );
+  const dishes = useMemo(() => {
+    const overrides = cloudState.customRecipes ?? {};
+    return [...DEFAULT_DISHES, ...(cloudState.customDishes ?? [])].map((d) => ({
+      ...d,
+      recipe: overrides[d.id] ?? d.recipe ?? DEFAULT_DISH_RECIPES[d.id],
+    }));
+  }, [cloudState.customDishes, cloudState.customRecipes]);
 
   const soldOutSet = useMemo(() => new Set(cloudState.soldOutIds ?? []), [cloudState.soldOutIds]);
 
@@ -793,6 +800,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       desc: string;
       spicy: 0 | 1 | 2;
       cover?: string;
+      recipe?: DishRecipe;
     }) => {
       const now = Date.now();
       // 根据分类借用一张同分类温暖手绘封面作为默认封面，若用户上传了实拍封面则优先使用上传封面
@@ -811,6 +819,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         tags: ['新品'],
         spicy: dish.spicy,
         isCustom: true,
+        ...(dish.recipe ? { recipe: dish.recipe } : {}),
       };
       const nextState: KitchenCloudState = {
         ...cloudStateRef.current,
@@ -820,6 +829,35 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       persistState(nextState);
       await pushStateToCloud(nextState, `menu: add custom dish ${newDish.name}`);
       showToast(`已上架新品「${newDish.name}」`);
+    },
+    [persistState, pushStateToCloud, showToast]
+  );
+
+  const saveDishRecipe = useCallback(
+    async (dishId: string, recipe: DishRecipe | null) => {
+      const now = Date.now();
+      const nextRecipes: Record<string, DishRecipe> = { ...(cloudStateRef.current.customRecipes ?? {}) };
+      if (recipe) {
+        nextRecipes[dishId] = recipe;
+      } else {
+        delete nextRecipes[dishId];
+      }
+      const nextCustomDishes = (cloudStateRef.current.customDishes ?? []).map((d) =>
+        d.id === dishId
+          ? recipe
+            ? { ...d, recipe }
+            : { ...d, recipe: undefined }
+          : d
+      );
+      const nextState: KitchenCloudState = {
+        ...cloudStateRef.current,
+        updatedAt: now,
+        customDishes: nextCustomDishes,
+        customRecipes: nextRecipes,
+      };
+      persistState(nextState);
+      await pushStateToCloud(nextState, `menu: update recipe ${dishId}`);
+      showToast(recipe ? '私房做法已保存并同步' : '已恢复默认做法');
     },
     [persistState, pushStateToCloud, showToast]
   );
@@ -919,6 +957,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         toggleSoldOut,
         addCustomDish,
         updateCustomDishCover,
+        saveDishRecipe,
         removeCustomDish,
         saveSyncConfig,
         syncNow,

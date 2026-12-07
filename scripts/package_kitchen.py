@@ -354,10 +354,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "后厨上架私房新菜支持上传菜品封面",
+        "releaseTitle": "全 49 道私房菜新增详细做法展示 + 支持随时编辑",
         "releaseNotes": [
-            "大厨后厨管理上架新菜时新增「上传封面」选项，自动居中裁切为方图轻量压缩，不上传则自动配默认手绘封面",
-            "已上架的自定义私房菜也支持随时点击相机图标一键更换封面，全家人云端实时同步展示",
+            "点开任意菜品详情即可查看完整「私房做法」：预计耗时、难度、准备食材、分步做法与大厨贴士",
+            "详情页支持大厨一键修改/补充自家独门做法并云端同步；后厨上架新菜也支持顺手录入做法",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,

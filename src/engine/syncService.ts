@@ -97,6 +97,9 @@ export function mergeCloudStates(
     dishMap.set(d.id, d);
   }
   const soldOutIds = localNewer ? local.soldOutIds ?? [] : remote.soldOutIds ?? [];
+  const customRecipes = localNewer
+    ? { ...(remote.customRecipes ?? {}), ...(local.customRecipes ?? {}) }
+    : { ...(local.customRecipes ?? {}), ...(remote.customRecipes ?? {}) };
 
   return {
     version: 1,
@@ -105,6 +108,7 @@ export function mergeCloudStates(
     orders: mergedOrders,
     soldOutIds,
     customDishes: Array.from(dishMap.values()),
+    ...(Object.keys(customRecipes).length > 0 ? { customRecipes } : {}),
   };
 }
 
