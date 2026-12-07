@@ -99,8 +99,11 @@ async function compressReviewPhoto(file: File): Promise<DraftReviewPhoto> {
     el.src = rawUrl;
   });
 
-  // 单次压缩为 760px 轻量 JPEG（约 35–55 KB），兼顾 App 内高清展示、微信实拍图发送与极速单次提交
-  const dataUrl = renderResizedJpeg(img, 760, 0.76);
+  // 自适应轻量压缩（640px JPEG，单张控制在 ~30-55 KB），兼顾清晰度、微信实拍图发送与极速下单同步
+  let dataUrl = renderResizedJpeg(img, 640, 0.68);
+  if (dataUrl.length > 68_000) {
+    dataUrl = renderResizedJpeg(img, 560, 0.56);
+  }
 
   return {
     id: `ph-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -528,7 +531,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu, onGoSettings }
         </div>
       )}
 
-      {/* 订单评价弹窗（星级 + 评论 + 多图上传 + 提交后自动完成并推 Hermes 微信） */}
+      {/* 订单评价弹窗（星级 + 评论 + 多图上传 + 提交后自动完成并推微信通知） */}
       {reviewingOrder && (
         <div
           className="fixed inset-0 z-50 bg-[#3D261C]/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
@@ -618,7 +621,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onGoMenu, onGoSettings }
                   晒图（可选，最多 {MAX_REVIEW_PHOTOS} 张）
                 </span>
                 <span className="text-[10px] font-bold text-[#9A7F6E]">
-                  图片也会同步通过 Hermes 微信发给饼饼
+                  图片也会同步通过微信发给饼饼
                 </span>
               </div>
 

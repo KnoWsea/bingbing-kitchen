@@ -220,7 +220,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     if (newlyActivated) {
-      showToast('已自动激活云同步与 Hermes 微信通知！');
+      showToast('已自动激活云同步与微信通知！');
     }
   }, [showToast]);
 
@@ -328,9 +328,9 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         persistState(merged);
         setLastSyncedAt(Date.now());
         return {
-          channel: '云端订单 + Hermes 桥接',
+          channel: '云端同步 & 微信通知',
           ok: true,
-          detail: '已同步云端（电脑开着 Hermes 将自动发微信）',
+          detail: '已同步云端，将自动发送微信通知给饼饼',
         };
       } catch (err) {
         return {
@@ -629,7 +629,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savedCartBeforeEditRef.current = null;
       setCart(restored);
       writeJson(LS_KEYS.CART, restored);
-      showToast('订单已修改并同步，Hermes 将通知饼饼！');
+      showToast('订单已修改并同步，已触发微信通知！');
       return { ok: true };
     },
     [syncConfig, prefs.dinerName, pushStateToCloud, showToast]
@@ -665,7 +665,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
 
       if (cloudRes.ok) {
-        showToast('订单已取消并同步，Hermes 将通知饼饼！');
+        showToast('订单已取消并同步，已触发微信通知！');
         return { ok: true };
       }
       const error = `取消失败：云仓库同步未成功（${cloudRes.detail}）`;
@@ -739,7 +739,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return { ok: false, error };
       }
 
-      showToast('评价已提交并自动完成订单，Hermes 将通知饼饼！');
+      showToast('评价已提交并自动完成订单，已触发微信通知！');
       return { ok: true };
     },
     [syncConfig, prefs.dinerName, pushStateToCloud, showToast]

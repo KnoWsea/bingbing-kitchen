@@ -241,12 +241,12 @@ export const SettingsPage: React.FC = () => {
         )}
       </section>
 
-      {/* 云同步 + 本机 Hermes 微信通知（唯一通知通道） */}
+      {/* 云同步 + 微信通知 */}
       <section className="bistro-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <MessageCircle className="h-4 w-4 text-[#2E9E6B]" />
-            <h2 className="text-sm font-extrabold text-[#3D261C]">云同步 &amp; Hermes 微信通知</h2>
+            <h2 className="text-sm font-extrabold text-[#3D261C]">云同步 &amp; 微信通知</h2>
           </div>
           {syncConfig?.token ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F9F0] px-2 py-0.5 text-[10px] font-extrabold text-[#217D53]">

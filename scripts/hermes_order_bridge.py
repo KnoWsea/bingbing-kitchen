@@ -1007,12 +1007,8 @@ def check_once(gh_token: str, channel_override: str = "", cached_notifier=None) 
                     session_blocked = True
 
     if changed:
+        # 仅在本地持久化去重记录，不再反向修改云端 kitchen-state.json，避免刷掉手机端缓存 sha 导致下单 409 重试
         save_seen_state(seen_notified, seen_cancelled, seen_edited, seen_reviewed)
-        if sha:
-            try:
-                push_cloud_state(gh_token, state, sha)
-            except Exception as err:
-                LOGGER.warning("[WARN] 回写云端通知状态失败（本地已记录防重复）: %s", err)
     return notified_now, session_blocked, (notifier if channel == "wecom" else None)
 
 

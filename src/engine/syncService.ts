@@ -102,6 +102,8 @@ export function mergeCloudStates(
   };
 }
 
+const lastShaByRepo = new Map<string, string>();
+
 export async function fetchKitchenCloudState(
   cfg: CloudSyncConfig
 ): Promise<{ state: KitchenCloudState | null; sha: string | null }> {
@@ -109,12 +111,16 @@ export async function fetchKitchenCloudState(
   const url = `https://api.github.com/repos/${repo}/contents/${STATE_FILE_PATH}?ref=${BRANCH}&t=${Date.now()}`;
   const res = await fetch(url, { headers: apiHeaders(cfg.token, false), cache: 'no-store' });
   if (res.status === 404) {
+    lastShaByRepo.delete(repo);
     return { state: null, sha: null };
   }
   if (!res.ok) {
     throw new Error(`云订单读取失败 (HTTP ${res.status})`);
   }
   const data = (await res.json()) as { content?: string; sha?: string };
+  if (data.sha) {
+    lastShaByRepo.set(repo, data.sha);
+  }
   if (!data.content) return { state: null, sha: data.sha ?? null };
   const parsed = JSON.parse(base64ToUtf8(data.content)) as KitchenCloudState;
   return { state: parsed, sha: data.sha ?? null };
@@ -128,12 +134,23 @@ export async function pushKitchenCloudState(
   const repo = normalizeRepoSlug(cfg.repo);
   const url = `https://api.github.com/repos/${repo}/contents/${STATE_FILE_PATH}`;
 
+  // 乐观单次 PUT：复用上次同步缓存的 sha，省去每次下单前串行 GET 拉整份文件的往返耗时；
+  // 仅当多设备并发冲突（HTTP 409 / 422）时才回退 GET -> 合并 -> PUT 重试
+  let optimisticSha: string | null = lastShaByRepo.get(repo) ?? null;
+
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { state: remoteState, sha } = await fetchKitchenCloudState(cfg);
-    const merged = mergeCloudStates(localState, remoteState);
+    let payloadState = localState;
+    let sha = optimisticSha;
+
+    if (!sha || attempt > 0) {
+      const fetched = await fetchKitchenCloudState(cfg);
+      payloadState = mergeCloudStates(localState, fetched.state);
+      sha = fetched.sha;
+    }
+
     const body: Record<string, unknown> = {
       message: commitMessage,
-      content: utf8ToBase64(JSON.stringify(merged, null, 2)),
+      content: utf8ToBase64(JSON.stringify(payloadState)),
       branch: BRANCH,
     };
     if (sha) body.sha = sha;
@@ -144,9 +161,19 @@ export async function pushKitchenCloudState(
       body: JSON.stringify(body),
     });
     if (putRes.ok) {
-      return merged;
+      try {
+        const putData = (await putRes.json()) as { content?: { sha?: string } };
+        if (putData?.content?.sha) {
+          lastShaByRepo.set(repo, putData.content.sha);
+        }
+      } catch {
+        // ignore parse error
+      }
+      return payloadState;
     }
-    if (putRes.status === 409 && attempt < 2) {
+    if ((putRes.status === 409 || putRes.status === 422) && attempt < 2) {
+      optimisticSha = null;
+      lastShaByRepo.delete(repo);
       continue;
     }
     throw new Error(`云订单写入失败 (HTTP ${putRes.status})`);

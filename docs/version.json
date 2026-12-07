@@ -1,15 +1,15 @@
 {
-  "appVersion": "1.3.8",
-  "versionCode": 138,
-  "bundleVersion": "1.3.8",
-  "bundleUrl": "ota/bundle-v1.3.8.zip",
+  "appVersion": "1.3.9",
+  "versionCode": 139,
+  "bundleVersion": "1.3.9",
+  "bundleUrl": "ota/bundle-v1.3.9.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.8.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.8.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.8.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.8.zip",
-    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.8.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.8.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.9.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.9.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.9.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.9.zip",
+    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.9.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.9.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
   "androidDownloadUrls": [
@@ -23,12 +23,12 @@
   ],
   "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
   "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-  "releaseTitle": "设置页点菜人默认空无预设、评价提交提速 4 倍与 Hermes 通知提速",
+  "releaseTitle": "微信通知文案统一 + 提交订单大幅提速",
   "releaseNotes": [
-    "设置页移除「老丢丢」「饼饼」预设按钮，仅保留默认空白的点菜人输入框并支持一键清空",
-    "优化带图评价提交链路：改为单次轻量提交，去掉逐张额外云端请求，提交速度提升 3–5 倍",
-    "优化本机 Hermes 微信桥接：轮询提速至 8 秒、消息间隔防限流，会话刷新后 3 秒内自动补发"
+    "界面文案全面更新为「微信通知」，配合企业微信+微信插件实现永不过期的秒级微信提醒与实拍图推送",
+    "下单/改单/取消/评价改用缓存 sha 乐观单次 PUT 写入（省去每次下单前串行拉取整份云端文件），提交耗时直接减半",
+    "紧凑序列化云端订单并自适应轻量压缩评价图，云端订单体积缩小约 3 倍，手机提交更跟手"
   ],
-  "updatedAt": "2026-12-07T18:12:29+08:00",
+  "updatedAt": "2026-12-07T18:59:58+08:00",
   "dishCount": 49
 }
