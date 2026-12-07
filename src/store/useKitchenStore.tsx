@@ -18,6 +18,7 @@ import {
   fetchKitchenCloudState,
   mergeCloudStates,
   pushKitchenCloudState,
+  uploadKitchenReviewPhoto,
   verifyKitchenRepoAccess,
 } from '../engine/syncService';
 import type {
@@ -29,6 +30,7 @@ import type {
   KitchenCloudState,
   KitchenOrder,
   OrderDishSnapshot,
+  OrderReviewPhoto,
   OrderStatus,
   PushResult,
 } from '../types';
@@ -50,7 +52,7 @@ const EMPTY_STATE: KitchenCloudState = {
 
 const DEFAULT_PREFS: AppPreferences = {
   role: 'diner',
-  dinerName: '老丢丢',
+  dinerName: '',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -93,19 +95,30 @@ interface KitchenContextValue {
   submitOrder: (params: {
     dinerName: string;
     mealTime: string;
+    mealTimestamp?: number;
     flavorTags: string[];
     note: string;
-  }) => Promise<{ order: KitchenOrder; results: PushResult[] }>;
+  }) => Promise<{ ok: boolean; error?: string; order?: KitchenOrder; results: PushResult[] }>;
   editOrder: (
     orderId: string,
     patch: {
       mealTime: string;
+      mealTimestamp?: number;
       items: OrderDishSnapshot[];
       flavorTags: string[];
       note: string;
     }
-  ) => Promise<void>;
-  cancelOrder: (orderId: string) => Promise<void>;
+  ) => Promise<{ ok: boolean; error?: string }>;
+  cancelOrder: (orderId: string) => Promise<{ ok: boolean; error?: string }>;
+  submitOrderReview: (
+    orderId: string,
+    params: {
+      rating: 1 | 2 | 3 | 4 | 5;
+      comment: string;
+      reviewerName: string;
+      photos: Array<{ thumbDataUrl: string; uploadBase64: string }>;
+    }
+  ) => Promise<{ ok: boolean; error?: string }>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   toggleSoldOut: (dishId: string) => Promise<void>;
   addCustomDish: (dish: { name: string; category: DishCategory; desc: string; spicy: 0 | 1 | 2 }) => Promise<void>;
@@ -163,28 +176,53 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2800);
   }, []);
 
-  // 自动识别 #setup=BBK1:... 邀请激活链接（零手动配置绑定云订单与微信推送）
+  // 自动识别 #setup=BBK1:... / ?setup=BBK1:... 邀请激活链接（零手动配置绑定云订单与微信推送）
   useEffect(() => {
     const invite = extractInviteFromLocation();
     if (!invite) return;
+
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const isIOS =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone =
+      (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)')?.matches) ||
+      Boolean(typeof navigator !== 'undefined' && (navigator as { standalone?: boolean }).standalone);
+
+    const existing = readJson<CloudSyncConfig | null>(LS_KEYS.SYNC_CFG, null);
+    let newlyActivated = false;
+
     if (invite.sync?.token) {
-      const cfg = { repo: invite.sync.repo || DEFAULT_ORDER_REPO, token: cleanToken(invite.sync.token) };
-      setSyncConfig(cfg);
-      writeJson(LS_KEYS.SYNC_CFG, cfg);
+      const incomingRepo = invite.sync.repo || DEFAULT_ORDER_REPO;
+      const incomingToken = cleanToken(invite.sync.token);
+      if (existing?.token !== incomingToken || existing?.repo !== incomingRepo) {
+        const cfg = { repo: incomingRepo, token: incomingToken };
+        setSyncConfig(cfg);
+        writeJson(LS_KEYS.SYNC_CFG, cfg);
+        newlyActivated = true;
+      }
     }
-    if (invite.dinerName) {
+
+    if (invite.dinerName && newlyActivated && !localStorage.getItem(LS_KEYS.PREFS)) {
       setPrefs((prev) => {
         const next = { ...prev, dinerName: invite.dinerName! };
         writeJson(LS_KEYS.PREFS, next);
         return next;
       });
     }
-    try {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    } catch {
-      // ignore
+
+    // iOS Safari 浏览器态保留地址栏 #setup=... 以便「添加到主屏幕」时桌面图标自带配置；独立 App 及其他端则清理
+    if (!(isIOS && !isStandalone)) {
+      try {
+        window.history.replaceState(null, '', window.location.pathname);
+      } catch {
+        // ignore
+      }
     }
-    showToast('已自动激活云同步与 Hermes 微信通知！');
+
+    if (newlyActivated) {
+      showToast('已自动激活云同步与 Hermes 微信通知！');
+    }
   }, [showToast]);
 
   // 首次在未配置状态打开（如刚从带配置的下载页装完 APK）：优先通过原生剪贴板静默读取 BBK1:... 自动激活
@@ -355,15 +393,34 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const submitOrder = useCallback(
-    async (params: { dinerName: string; mealTime: string; flavorTags: string[]; note: string }) => {
+    async (params: {
+      dinerName: string;
+      mealTime: string;
+      mealTimestamp?: number;
+      flavorTags: string[];
+      note: string;
+    }) => {
+      const cleanName = params.dinerName.trim();
+      if (!cleanName) {
+        const error = '请先填写点菜人名字再下单！';
+        showToast(error);
+        return { ok: false, error, results: [] };
+      }
+      if (!syncConfig?.token) {
+        const error = '下单失败：未同步云仓库，请先前往「设置」获取并填入 Token（或粘贴邀请链接激活）同步云仓库后再下单。';
+        showToast('请先获取 Token 同步云仓库后再下单');
+        return { ok: false, error, results: [] };
+      }
+
       const dishMap = new Map(dishes.map((d) => [d.id, d]));
       const now = Date.now();
       const order: KitchenOrder = {
         id: `ord-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         createdAt: now,
         updatedAt: now,
-        dinerName: params.dinerName.trim() || '老丢丢',
+        dinerName: cleanName,
         mealTime: params.mealTime.trim() || '今晚吃',
+        mealTimestamp: params.mealTimestamp,
         items: cart
           .map((ci) => {
             const d = dishMap.get(ci.dishId);
@@ -387,19 +444,24 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updatedAt: now,
         orders: [order, ...(cloudStateRef.current.orders ?? [])].slice(0, 120),
       };
-      persistState(nextState);
-      clearCart();
-      updatePrefs({ dinerName: order.dinerName });
 
-      // 同步云订单仓，由本机 Hermes 微信桥接自动发送微信通知
+      // 必须成功同步到 GitHub 云订单仓才算下单成功，否则保留购物车不落脏单
       const cloudRes = await pushStateToCloud(
         nextState,
         `order: ${order.dinerName} 点了 ${order.items.length} 道菜`
       );
 
-      return { order, results: [cloudRes] };
+      if (!cloudRes.ok) {
+        const error = `下单失败：云仓库同步未成功（${cloudRes.detail}），请先获取有效 Token 并完成云仓库同步后重试。`;
+        showToast('下单失败：请先同步云仓库');
+        return { ok: false, error, results: [cloudRes] };
+      }
+
+      clearCart();
+      updatePrefs({ dinerName: order.dinerName });
+      return { ok: true, order, results: [cloudRes] };
     },
-    [dishes, cart, persistState, clearCart, updatePrefs, pushStateToCloud]
+    [syncConfig, dishes, cart, clearCart, updatePrefs, pushStateToCloud, showToast]
   );
 
   const checkForUpdate = useCallback(
@@ -517,22 +579,31 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       orderId: string,
       patch: {
         mealTime: string;
+        mealTimestamp?: number;
         items: OrderDishSnapshot[];
         flavorTags: string[];
         note: string;
       }
     ) => {
+      if (!syncConfig?.token) {
+        const error = '修改失败：未同步云仓库，请先前往「设置」获取 Token 同步云仓库。';
+        showToast('请先获取 Token 同步云仓库后再修改订单');
+        return { ok: false, error };
+      }
       const target = (cloudStateRef.current.orders ?? []).find((o) => o.id === orderId);
-      if (!target || target.status === 'cancelled' || patch.items.length === 0) return;
+      if (!target || target.status === 'cancelled' || patch.items.length === 0) {
+        return { ok: false, error: '当前订单不可修改' };
+      }
       const now = Date.now();
       const updatedOrder: KitchenOrder = {
         ...target,
         mealTime: patch.mealTime.trim() || target.mealTime,
+        mealTimestamp: patch.mealTimestamp ?? target.mealTimestamp,
         items: patch.items,
         flavorTags: patch.flavorTags,
         note: patch.note.trim(),
         editedAt: now,
-        editedBy: prefs.dinerName?.trim() || '家人',
+        editedBy: prefs.dinerName?.trim() || target.dinerName || '家人',
         updatedAt: now,
       };
       const nextState: KitchenCloudState = {
@@ -542,31 +613,38 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
           o.id === orderId ? updatedOrder : o
         ),
       };
-      persistState(nextState);
-      setEditingOrderId(null);
-      const restored = savedCartBeforeEditRef.current ?? [];
-      savedCartBeforeEditRef.current = null;
-      setCart(restored);
-      writeJson(LS_KEYS.CART, restored);
 
       const cloudRes = await pushStateToCloud(
         nextState,
         `order-edit: ${updatedOrder.editedBy} 修改了点单`
       );
 
-      if (cloudRes.ok) {
-        showToast('订单已修改并同步，Hermes 将通知饼饼！');
-      } else {
-        showToast('订单已在本地修改（未连接云同步）');
+      if (!cloudRes.ok) {
+        const error = `修改失败：云仓库同步未成功（${cloudRes.detail}），请检查 Token 与云同步后重试。`;
+        showToast('修改失败：请先同步云仓库');
+        return { ok: false, error };
       }
+
+      setEditingOrderId(null);
+      const restored = savedCartBeforeEditRef.current ?? [];
+      savedCartBeforeEditRef.current = null;
+      setCart(restored);
+      writeJson(LS_KEYS.CART, restored);
+      showToast('订单已修改并同步，Hermes 将通知饼饼！');
+      return { ok: true };
     },
-    [prefs.dinerName, persistState, pushStateToCloud, showToast]
+    [syncConfig, prefs.dinerName, pushStateToCloud, showToast]
   );
 
   const cancelOrder = useCallback(
     async (orderId: string) => {
+      if (!syncConfig?.token) {
+        const error = '取消失败：未同步云仓库，请先前往「设置」获取 Token 同步云仓库。';
+        showToast('请先获取 Token 同步云仓库后再取消订单');
+        return { ok: false, error };
+      }
       const target = (cloudStateRef.current.orders ?? []).find((o) => o.id === orderId);
-      if (!target || target.status === 'cancelled') return;
+      if (!target || target.status === 'cancelled') return { ok: false, error: '当前订单不可取消' };
       const now = Date.now();
       const cancelledOrder: KitchenOrder = {
         ...target,
@@ -581,7 +659,6 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
           o.id === orderId ? cancelledOrder : o
         ),
       };
-      persistState(nextState);
 
       const cloudRes = await pushStateToCloud(
         nextState,
@@ -590,11 +667,96 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       if (cloudRes.ok) {
         showToast('订单已取消并同步，Hermes 将通知饼饼！');
-      } else {
-        showToast('订单已在本地取消（未连接云同步）');
+        return { ok: true };
       }
+      const error = `取消失败：云仓库同步未成功（${cloudRes.detail}）`;
+      showToast(error);
+      return { ok: false, error };
     },
-    [persistState, pushStateToCloud, showToast]
+    [syncConfig, pushStateToCloud, showToast]
+  );
+
+  const submitOrderReview = useCallback(
+    async (
+      orderId: string,
+      params: {
+        rating: 1 | 2 | 3 | 4 | 5;
+        comment: string;
+        reviewerName: string;
+        photos: Array<{ thumbDataUrl: string; uploadBase64: string }>;
+      }
+    ) => {
+      if (!syncConfig?.token) {
+        const error = '评价失败：未同步云仓库，请先前往「设置」获取 Token 同步云仓库。';
+        showToast('请先获取 Token 同步云仓库后再评价');
+        return { ok: false, error };
+      }
+      const target = (cloudStateRef.current.orders ?? []).find((o) => o.id === orderId);
+      if (!target || target.status === 'cancelled') {
+        return { ok: false, error: '该订单不可评价' };
+      }
+      const cleanComment = params.comment.trim();
+      if (!cleanComment && params.photos.length === 0) {
+        return { ok: false, error: '请写点评价内容或上传至少 1 张实拍图～' };
+      }
+
+      const now = Date.now();
+      const uploadedPhotos: OrderReviewPhoto[] = [];
+      for (let i = 0; i < params.photos.length; i++) {
+        const item = params.photos[i];
+        const repoPath = `review-photos/${orderId}-${now}-${i}.jpg`;
+        try {
+          const savedPath = await uploadKitchenReviewPhoto(
+            syncConfig,
+            repoPath,
+            item.uploadBase64,
+            `review-photo: ${orderId} #${i + 1}`
+          );
+          uploadedPhotos.push({ repoPath: savedPath, dataUrl: item.thumbDataUrl });
+        } catch {
+          // 即使高清原图单独上传失败，仍保留轻量图供 App 展示与 Hermes 兜底发送
+          uploadedPhotos.push({ dataUrl: item.thumbDataUrl });
+        }
+      }
+
+      const reviewer = params.reviewerName.trim() || prefs.dinerName?.trim() || target.dinerName || '食客';
+      const reviewedOrder: KitchenOrder = {
+        ...target,
+        status: 'done',
+        completedAt: target.completedAt ?? now,
+        updatedAt: now,
+        review: {
+          rating: params.rating,
+          comment: cleanComment,
+          reviewerName: reviewer,
+          createdAt: now,
+          photos: uploadedPhotos,
+        },
+      };
+
+      const nextState: KitchenCloudState = {
+        ...cloudStateRef.current,
+        updatedAt: now,
+        orders: (cloudStateRef.current.orders ?? []).map((o) =>
+          o.id === orderId ? reviewedOrder : o
+        ),
+      };
+
+      const cloudRes = await pushStateToCloud(
+        nextState,
+        `order-review: ${reviewer} 评价了点单 (${params.rating}星)`
+      );
+
+      if (!cloudRes.ok) {
+        const error = `评价同步失败（${cloudRes.detail}），请检查网络或 Token 后重试。`;
+        showToast('评价同步失败，请稍后重试');
+        return { ok: false, error };
+      }
+
+      showToast('评价已提交并自动完成订单，Hermes 将通知饼饼！');
+      return { ok: true };
+    },
+    [syncConfig, prefs.dinerName, pushStateToCloud, showToast]
   );
 
   const updateOrderStatus = useCallback(
@@ -734,6 +896,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         submitOrder,
         editOrder,
         cancelOrder,
+        submitOrderReview,
         updateOrderStatus,
         toggleSoldOut,
         addCustomDish,

@@ -24,8 +24,18 @@ const MainShell: React.FC = () => {
       )}
 
       <main className="md:pl-56 lg:pl-64">
-        {activeTab === 'menu' && <MenuPage onGoOrders={() => setActiveTab('orders')} />}
-        {activeTab === 'orders' && <OrdersPage onGoMenu={() => setActiveTab('menu')} />}
+        {activeTab === 'menu' && (
+          <MenuPage
+            onGoOrders={() => setActiveTab('orders')}
+            onGoSettings={() => setActiveTab('settings')}
+          />
+        )}
+        {activeTab === 'orders' && (
+          <OrdersPage
+            onGoMenu={() => setActiveTab('menu')}
+            onGoSettings={() => setActiveTab('settings')}
+          />
+        )}
         {activeTab === 'kitchen' && <KitchenManagePage />}
         {activeTab === 'settings' && <SettingsPage />}
       </main>

@@ -8,11 +8,23 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="饼饼小厨房" />
     <link rel="icon" type="image/png" href="./icon-192.png" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <script>
+      (function () {
+        var ua = navigator.userAgent || '';
+        var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var hasSetup = /[?#&]setup=/.test(location.search + location.hash);
+        if (!(isIOS && hasSetup)) {
+          var link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = './manifest.webmanifest';
+          document.head.appendChild(link);
+        }
+      })();
+    </script>
     <title>饼饼小厨房 · 私房点菜本</title>
-    <script type="module" crossorigin src="./assets/index-BVrBT1z8.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Cc8_hTFn.css">
+    <script type="module" crossorigin src="./assets/index-BdaJuDxM.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BH7b0aKF.css">
   </head>
   <body>
     <div id="root"></div>

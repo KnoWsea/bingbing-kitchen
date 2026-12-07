@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   CalendarDays,
   Check,
   CheckCircle2,
   Copy,
   Dices,
   Flame,
+  KeyRound,
   Loader2,
   Minus,
   Pencil,
@@ -21,11 +23,21 @@ import {
 import { DISH_CATEGORIES, FLAVOR_TAGS } from '../data/menu';
 import { PetMascot } from '../components/PetMascot';
 import { buildOrderWechatText } from '../engine/notifyService';
+import {
+  addDaysIso,
+  computeMealTimestamp,
+  formatCalendarMealTime,
+  getDefaultMealSlot,
+  MEAL_PERIODS,
+  parseMealTimeToSlot,
+  type MealPeriod,
+} from '../engine/orderUtils';
 import { useKitchen } from '../store/useKitchenStore';
 import type { Dish, DishCategory, KitchenOrder, OrderDishSnapshot, PushResult } from '../types';
 
 interface MenuPageProps {
   onGoOrders: () => void;
+  onGoSettings: () => void;
 }
 
 type CategoryFilter = '全部' | DishCategory;
@@ -43,71 +55,6 @@ const COMBO_PRESETS: RandomComboPreset[] = [
   { key: 'light', label: '清淡暖胃', sub: '1小荤 + 2素 + 1汤', recipe: { 小荤: 1, 素: 2, 汤: 1 } },
   { key: 'quick', label: '快手两菜', sub: '1小荤 + 1素', recipe: { 小荤: 1, 素: 1 } },
 ];
-
-const MEAL_PERIODS = ['早餐', '午餐', '晚餐', '夜宵'] as const;
-type MealPeriod = (typeof MEAL_PERIODS)[number];
-
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
-function toLocalIsoDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function addDaysIso(offsetDays: number): string {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + offsetDays);
-  return toLocalIsoDate(d);
-}
-
-function getDefaultMealSlot(): { date: string; period: MealPeriod } {
-  const now = new Date();
-  const h = now.getHours();
-  if (h < 10) return { date: addDaysIso(0), period: '午餐' };
-  if (h < 20) return { date: addDaysIso(0), period: '晚餐' };
-  return { date: addDaysIso(1), period: '午餐' };
-}
-
-function formatCalendarMealTime(isoDate: string, period: MealPeriod): string {
-  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return period;
-  const year = parseInt(m[1], 10);
-  const month = parseInt(m[2], 10);
-  const day = parseInt(m[3], 10);
-  const picked = new Date(year, month - 1, day, 12, 0, 0);
-  const weekday = WEEKDAYS[picked.getDay()];
-
-  const today = addDaysIso(0);
-  const tomorrow = addDaysIso(1);
-  const afterTomorrow = addDaysIso(2);
-  const rel =
-    isoDate === today ? '今天·' : isoDate === tomorrow ? '明天·' : isoDate === afterTomorrow ? '后天·' : '';
-  return `${month}月${day}日 (${rel}${weekday}) ${period}`;
-}
-
-function parseMealTimeToSlot(mealTime: string): { date: string; period: MealPeriod } {
-  const period: MealPeriod =
-    MEAL_PERIODS.find((p) => mealTime.includes(p)) ??
-    (mealTime.includes('中午') ? '午餐' : '晚餐');
-  const dm = mealTime.match(/(\d{1,2})月(\d{1,2})日/);
-  if (dm) {
-    const now = new Date();
-    const month = parseInt(dm[1], 10);
-    const day = parseInt(dm[2], 10);
-    let year = now.getFullYear();
-    if (month < now.getMonth() + 1 - 6) year += 1;
-    const candidate = new Date(year, month - 1, day, 12, 0, 0);
-    if (!Number.isNaN(candidate.getTime())) {
-      return { date: toLocalIsoDate(candidate), period };
-    }
-  }
-  if (mealTime.includes('明天')) return { date: addDaysIso(1), period };
-  if (mealTime.includes('后天')) return { date: addDaysIso(2), period };
-  return { date: addDaysIso(0), period };
-}
 
 async function copyToClipboard(text: string): Promise<boolean> {
   try {
@@ -133,13 +80,14 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
+export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders, onGoSettings }) => {
   const {
     dishes,
     soldOutSet,
     cart,
     cartCount,
     prefs,
+    syncConfig,
     editingOrder,
     cancelEditingOrder,
     addToCart,
@@ -154,15 +102,18 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
   const [query, setQuery] = useState('');
   const [detailDish, setDetailDish] = useState<Dish | null>(null);
   const menuListTopRef = useRef<HTMLDivElement | null>(null);
+  const dinerInputRef = useRef<HTMLInputElement | null>(null);
 
   // 今天吃啥随机配菜弹窗
   const [showRandomModal, setShowRandomModal] = useState(false);
   const [activeComboKey, setActiveComboKey] = useState<string>('duo');
   const [pickedCombo, setPickedCombo] = useState<Dish[]>([]);
 
-  // 下单结算抽屉（支持日历选日期 + 餐次）
+  // 下单结算抽屉（支持日历选日期 + 餐次，点菜人默认空白且下单必填）
   const [showCheckout, setShowCheckout] = useState(false);
-  const [dinerName, setDinerName] = useState(prefs.dinerName || '老丢丢');
+  const [dinerName, setDinerName] = useState(prefs.dinerName || '');
+  const [dinerNameError, setDinerNameError] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
   const [mealDate, setMealDate] = useState<string>(() => getDefaultMealSlot().date);
   const [mealPeriod, setMealPeriod] = useState<MealPeriod>(() => getDefaultMealSlot().period);
   const [selectedFlavors, setSelectedFlavors] = useState<string[]>([]);
@@ -174,15 +125,24 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
     [mealDate, mealPeriod]
   );
 
+  // 同步设置里保存的点菜人名字（若未填则保持空白）
+  useEffect(() => {
+    if (!editingOrder) {
+      setDinerName(prefs.dinerName || '');
+    }
+  }, [prefs.dinerName, editingOrder]);
+
   // 进入订单编辑模式时，自动回填原订单的点菜人、日历日期、餐次、口味与留言
   useEffect(() => {
     if (!editingOrder) return;
-    const slot = parseMealTimeToSlot(editingOrder.mealTime);
-    setDinerName(editingOrder.dinerName || prefs.dinerName || '老丢丢');
+    const slot = parseMealTimeToSlot(editingOrder.mealTime, editingOrder.createdAt);
+    setDinerName(editingOrder.dinerName || prefs.dinerName || '');
     setMealDate(slot.date);
     setMealPeriod(slot.period);
     setSelectedFlavors([...editingOrder.flavorTags]);
     setNote(editingOrder.note || '');
+    setDinerNameError('');
+    setCheckoutError('');
   }, [editingOrder, prefs.dinerName]);
 
   // 下单成功回执弹窗
@@ -272,6 +232,24 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
 
   const handleConfirmOrder = async () => {
     if (cart.length === 0 || submitting) return;
+    setDinerNameError('');
+    setCheckoutError('');
+
+    if (!editingOrder && !dinerName.trim()) {
+      setDinerNameError('请先填写点菜人名字再下单！');
+      showToast('请先填写点菜人名字再下单！');
+      dinerInputRef.current?.focus();
+      return;
+    }
+
+    if (!syncConfig?.token) {
+      const msg = '未同步云仓库，无法下单！请先前往「设置」获取并填入 Token 同步云仓库（或粘贴家庭邀请链接激活）。';
+      setCheckoutError(msg);
+      showToast('请先获取 Token 同步云仓库后再下单');
+      return;
+    }
+
+    const mealTimestamp = computeMealTimestamp(mealDate, mealPeriod);
     setSubmitting(true);
     try {
       if (editingOrder) {
@@ -288,12 +266,17 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
             };
           })
           .filter((x): x is OrderDishSnapshot => Boolean(x));
-        await editOrder(editingOrder.id, {
+        const editRes = await editOrder(editingOrder.id, {
           mealTime: formattedMealTime,
+          mealTimestamp,
           items,
           flavorTags: selectedFlavors,
           note,
         });
+        if (!editRes.ok) {
+          setCheckoutError(editRes.error || '修改失败：请先获取 Token 同步云仓库');
+          return;
+        }
         setShowCheckout(false);
         setNote('');
         setSelectedFlavors([]);
@@ -301,15 +284,20 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
         return;
       }
       const res = await submitOrder({
-        dinerName: dinerName.trim() || '老丢丢',
+        dinerName: dinerName.trim(),
         mealTime: formattedMealTime,
+        mealTimestamp,
         flavorTags: selectedFlavors,
         note,
       });
+      if (!res.ok || !res.order) {
+        setCheckoutError(res.error || '下单失败：云仓库同步未成功，请先获取 Token 同步云仓库');
+        return;
+      }
       setShowCheckout(false);
       setNote('');
       setSelectedFlavors([]);
-      setReceipt(res);
+      setReceipt({ order: res.order, results: res.results });
     } finally {
       setSubmitting(false);
     }
@@ -911,15 +899,30 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
               })}
             </div>
 
-            {/* 点菜人 */}
+            {/* 点菜人（必填，默认空白） */}
             <label className="block space-y-1">
-              <span className="text-xs font-extrabold text-[#5D4336]">点菜人</span>
+              <span className="flex items-center justify-between text-xs font-extrabold text-[#5D4336]">
+                <span>
+                  点菜人 <span className="text-[#D9534F]">*</span>
+                </span>
+                {dinerNameError && (
+                  <span className="text-[11px] font-extrabold text-[#D9534F]">{dinerNameError}</span>
+                )}
+              </span>
               <input
+                ref={dinerInputRef}
                 type="text"
                 value={dinerName}
-                onChange={(e) => setDinerName(e.target.value)}
-                placeholder="老丢丢"
-                className="w-full rounded-xl border border-[var(--border-soft)] bg-white px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
+                onChange={(e) => {
+                  setDinerName(e.target.value);
+                  if (dinerNameError) setDinerNameError('');
+                }}
+                placeholder="请输入点菜人名字（必填）"
+                className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-bold text-[#3D261C] placeholder:text-[#B59D8D] outline-none ${
+                  dinerNameError
+                    ? 'border-[#D9534F] ring-2 ring-[#D9534F]/20'
+                    : 'border-[var(--border-soft)] focus:border-[var(--primary)]'
+                }`}
               />
             </label>
 
@@ -1020,6 +1023,31 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onGoOrders }) => {
               placeholder="给饼饼大厨留言（比如：鱼片多一点、今晚 7 点开饭~）"
               className="w-full rounded-2xl border border-[var(--border-soft)] bg-white px-3.5 py-2.5 text-xs font-medium text-[#3D261C] placeholder:text-[#B09887] outline-none focus:border-[var(--primary)] resize-none"
             />
+
+            {/* 未同步云仓库强提示 / 同步失败报错卡片 */}
+            {(!syncConfig?.token || checkoutError) && (
+              <div className="rounded-2xl bg-[#FFF0ED] border border-[#F5B7B1] p-3 space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 text-[#C43E3A] shrink-0 mt-0.5" />
+                  <div className="text-[11.5px] font-bold text-[#9E2B25] leading-relaxed">
+                    {checkoutError ||
+                      '未同步云仓库，暂时无法下单！请先获取 Token 同步云仓库（或在设置里点「粘贴链接激活」），同步成功后才能下单通知饼饼大厨。'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCheckout(false);
+                    setCheckoutError('');
+                    onGoSettings();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#F2B8B2] px-3 py-1.5 text-[11px] font-extrabold text-[#C43E3A] cursor-pointer active:scale-95"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  去「设置」获取 / 同步云仓库 Token
+                </button>
+              </div>
+            )}
 
             <button
               type="button"

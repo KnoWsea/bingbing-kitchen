@@ -63,6 +63,10 @@ export function mergeCloudStates(
       const older = newer === o ? prev : o;
       orderMap.set(o.id, {
         ...newer,
+        mealTimestamp: newer.mealTimestamp ?? older.mealTimestamp,
+        completedAt: newer.completedAt ?? older.completedAt,
+        review: newer.review ?? older.review,
+        hermesReviewNotifiedAt: newer.hermesReviewNotifiedAt ?? older.hermesReviewNotifiedAt,
         hermesNotifiedAt: newer.hermesNotifiedAt ?? older.hermesNotifiedAt,
         cancelledAt: newer.cancelledAt ?? older.cancelledAt,
         hermesCancelNotifiedAt: newer.hermesCancelNotifiedAt ?? older.hermesCancelNotifiedAt,
@@ -148,6 +152,51 @@ export async function pushKitchenCloudState(
     throw new Error(`云订单写入失败 (HTTP ${putRes.status})`);
   }
   throw new Error('云订单同步冲突，请重试');
+}
+
+/**
+ * 将压缩后的评价实拍图上传到私有订单仓 review-photos/ 目录，供 Hermes 微信桥接读取原图推送
+ */
+export async function uploadKitchenReviewPhoto(
+  cfg: CloudSyncConfig,
+  repoPath: string,
+  base64Content: string,
+  commitMessage = 'kitchen: upload review photo'
+): Promise<string> {
+  const repo = normalizeRepoSlug(cfg.repo);
+  const cleanPath = repoPath.replace(/^\/+/, '');
+  const url = `https://api.github.com/repos/${repo}/contents/${cleanPath}`;
+
+  let sha: string | undefined;
+  try {
+    const checkRes = await fetch(`${url}?ref=${BRANCH}&t=${Date.now()}`, {
+      headers: apiHeaders(cfg.token, false),
+      cache: 'no-store',
+    });
+    if (checkRes.ok) {
+      const existing = (await checkRes.json()) as { sha?: string };
+      sha = existing.sha;
+    }
+  } catch {
+    // ignore preflight check error
+  }
+
+  const body: Record<string, unknown> = {
+    message: commitMessage,
+    content: base64Content.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, ''),
+    branch: BRANCH,
+  };
+  if (sha) body.sha = sha;
+
+  const putRes = await fetch(url, {
+    method: 'PUT',
+    headers: apiHeaders(cfg.token, true),
+    body: JSON.stringify(body),
+  });
+  if (!putRes.ok) {
+    throw new Error(`评价图片上传失败 (HTTP ${putRes.status})`);
+  }
+  return cleanPath;
 }
 
 export async function verifyKitchenRepoAccess(cfg: CloudSyncConfig): Promise<string> {

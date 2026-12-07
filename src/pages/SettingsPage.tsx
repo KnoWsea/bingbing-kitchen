@@ -84,7 +84,6 @@ export const SettingsPage: React.FC = () => {
       hasCfg
         ? {
             sync: syncConfig ?? undefined,
-            dinerName: '老丢丢',
           }
         : undefined
     );
@@ -187,7 +186,7 @@ export const SettingsPage: React.FC = () => {
             type="text"
             value={prefs.dinerName}
             onChange={(e) => updatePrefs({ dinerName: e.target.value })}
-            placeholder="自定义"
+            placeholder="输入名字（下单必填）"
             className="flex-1 min-w-0 rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-bold text-[#3D261C] outline-none focus:border-[var(--primary)]"
           />
         </div>

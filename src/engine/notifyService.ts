@@ -86,8 +86,8 @@ export function decodeKitchenInviteCode(raw: string): KitchenInvitePayload | nul
 
 export function extractInviteFromLocation(): KitchenInvitePayload | null {
   if (typeof window === 'undefined') return null;
-  const hash = window.location.hash || '';
-  const m = hash.match(/setup=([^&]+)/);
+  const combined = `${window.location.hash || ''}&${window.location.search || ''}`;
+  const m = combined.match(/setup=([^&#]+)/);
   if (!m) return null;
   try {
     const decoded = decodeURIComponent(m[1]);

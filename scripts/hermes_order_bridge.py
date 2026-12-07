@@ -21,6 +21,7 @@ r"""
 import argparse
 import base64
 import datetime
+import hashlib
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -32,8 +33,15 @@ import subprocess
 import sys
 import time
 import urllib.error
+from urllib.parse import quote
 import urllib.request
 import uuid
+
+try:
+    from cryptography.hazmat.backends import default_backend
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+except ImportError:
+    default_backend = Cipher = algorithms = modes = None
 
 USER_HOME = Path(r"C:\Users\admin")
 HERMES_HOME = os.environ.get("HERMES_HOME") or str(USER_HOME / "AppData" / "Local" / "hermes")
@@ -50,6 +58,10 @@ LOG_FILE = LOG_DIR / "kitchen-bridge.log"
 ILINK_APP_ID = "bot"
 CHANNEL_VERSION = "2.2.0"
 ILINK_CLIENT_VERSION = str((2 << 16) | (2 << 8) | 0)
+WEIXIN_CDN_BASE_URL = "https://novac2c.cdn.weixin.qq.com/c2c"
+MEDIA_IMAGE = 1
+ITEM_TEXT = 1
+ITEM_IMAGE = 2
 
 LOGGER = logging.getLogger("kitchen-bridge")
 
@@ -178,24 +190,11 @@ def load_hermes_weixin_account():
     }
 
 
-def send_hermes_weixin_text(wx: dict, text: str) -> dict:
-    """复用 Hermes iLink Bot 协议主动推送私信到你的微信"""
-    msg = {
-        "from_user_id": "",
-        "to_user_id": wx["to_user_id"],
-        "client_id": f"bbk-{uuid.uuid4().hex[:16]}",
-        "message_type": 2,
-        "message_state": 2,
-        "item_list": [{"type": 1, "text_item": {"text": text}}],
-    }
-    if wx.get("context_token"):
-        msg["context_token"] = wx["context_token"]
-
-    payload = {"msg": msg, "base_info": {"channel_version": CHANNEL_VERSION}}
-    body_str = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+def _ilink_post(wx: dict, endpoint: str, payload: dict, timeout: int = 15) -> dict:
+    full_payload = {**payload, "base_info": {"channel_version": CHANNEL_VERSION}}
+    body_str = json.dumps(full_payload, ensure_ascii=False, separators=(",", ":"))
     body_bytes = body_str.encode("utf-8")
     uin = base64.b64encode(str(int.from_bytes(secrets.token_bytes(4), "big")).encode("utf-8")).decode("ascii")
-
     headers = {
         "Content-Type": "application/json",
         "AuthorizationType": "ilink_bot_token",
@@ -206,14 +205,117 @@ def send_hermes_weixin_text(wx: dict, text: str) -> dict:
         "iLink-App-ClientVersion": ILINK_CLIENT_VERSION,
     }
     req = urllib.request.Request(
-        f"{wx['base_url']}/ilink/bot/sendmessage",
+        f"{wx['base_url']}/{endpoint.lstrip('/')}",
         data=body_bytes,
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8", errors="replace")
         return json.loads(raw) if raw.strip() else {"ret": 0}
+
+
+def _send_ilink_items(wx: dict, item_list: list) -> dict:
+    """发送 iLink 消息体，遇过期 context_token 自动降级无 token 重试一次"""
+    ctx_tok = wx.get("context_token") or ""
+    for attempt in range(2):
+        msg = {
+            "from_user_id": "",
+            "to_user_id": wx["to_user_id"],
+            "client_id": f"bbk-{uuid.uuid4().hex[:16]}",
+            "message_type": 2,
+            "message_state": 2,
+            "item_list": item_list,
+        }
+        if ctx_tok:
+            msg["context_token"] = ctx_tok
+        resp = _ilink_post(wx, "ilink/bot/sendmessage", {"msg": msg}, timeout=15)
+        ret = resp.get("ret", 0)
+        errcode = resp.get("errcode", 0)
+        if ret in (0, None) and errcode in (0, None):
+            return resp
+        if attempt == 0 and ctx_tok and (ret in (-14, -2) or errcode in (-14, -2)):
+            ctx_tok = ""
+            continue
+        return resp
+    return {"ret": -1, "errmsg": "send failed"}
+
+
+def send_hermes_weixin_text(wx: dict, text: str) -> dict:
+    """复用 Hermes iLink Bot 协议主动推送私信文本到你的微信"""
+    return _send_ilink_items(wx, [{"type": ITEM_TEXT, "text_item": {"text": text}}])
+
+
+def _aes128_ecb_encrypt(plaintext: bytes, key: bytes) -> bytes:
+    if Cipher is None:
+        raise RuntimeError("当前 Python 未安装 cryptography，无法加密上传微信图片")
+    pad_len = 16 - (len(plaintext) % 16)
+    padded = plaintext + bytes([pad_len] * pad_len)
+    encryptor = Cipher(algorithms.AES(key), modes.ECB(), backend=default_backend()).encryptor()
+    return encryptor.update(padded) + encryptor.finalize()
+
+
+def send_hermes_weixin_image(wx: dict, img_bytes: bytes) -> dict:
+    """复用 Hermes 微信 iLink Bot 图片协议：getuploadurl -> AES-128-ECB CDN 上传 -> sendmessage image_item"""
+    if not img_bytes:
+        raise ValueError("空图片内容")
+    filekey = secrets.token_hex(16)
+    aes_key = secrets.token_bytes(16)
+    rawsize = len(img_bytes)
+    rawfilemd5 = hashlib.md5(img_bytes).hexdigest()
+    filesize = ((rawsize + 16) // 16) * 16
+
+    upload_resp = _ilink_post(
+        wx,
+        "ilink/bot/getuploadurl",
+        {
+            "filekey": filekey,
+            "media_type": MEDIA_IMAGE,
+            "to_user_id": wx["to_user_id"],
+            "rawsize": rawsize,
+            "rawfilemd5": rawfilemd5,
+            "filesize": filesize,
+            "no_need_thumb": True,
+            "aeskey": aes_key.hex(),
+        },
+        timeout=15,
+    )
+    upload_param = str(upload_resp.get("upload_param") or "")
+    upload_url = str(upload_resp.get("upload_full_url") or "") or (
+        f"{WEIXIN_CDN_BASE_URL}/upload?encrypted_query_param={quote(upload_param, safe='')}&filekey={quote(filekey, safe='')}"
+        if upload_param
+        else ""
+    )
+    if not upload_url:
+        raise RuntimeError(f"getuploadurl 未返回上传地址: {upload_resp}")
+
+    ciphertext = _aes128_ecb_encrypt(img_bytes, aes_key)
+    cdn_req = urllib.request.Request(
+        upload_url,
+        data=ciphertext,
+        headers={"Content-Type": "application/octet-stream"},
+        method="POST",
+    )
+    with urllib.request.urlopen(cdn_req, timeout=45) as cdn_resp:
+        encrypted_query_param = cdn_resp.headers.get("x-encrypted-param") or ""
+        cdn_resp.read()
+    if not encrypted_query_param:
+        raise RuntimeError("微信 CDN 上传响应缺少 x-encrypted-param 头")
+
+    # iLink 规范要求 aes_key 传 base64(hex_string) 而非 base64(raw_bytes)，否则图片会显示灰块
+    aes_key_for_api = base64.b64encode(aes_key.hex().encode("ascii")).decode("ascii")
+    image_item = {
+        "type": ITEM_IMAGE,
+        "image_item": {
+            "media": {
+                "encrypt_query_param": encrypted_query_param,
+                "aes_key": aes_key_for_api,
+                "encrypt_type": 1,
+            },
+            "mid_size": len(ciphertext),
+        },
+    }
+    return _send_ilink_items(wx, [image_item])
 
 
 def format_order_message(order: dict) -> str:
@@ -288,32 +390,99 @@ def format_edit_message(order: dict) -> str:
     return "\n".join(lines)
 
 
-def load_seen_state() -> tuple[set, set, dict]:
+def format_review_message(order: dict) -> str:
+    review = order.get("review") or {}
+    rating = max(1, min(5, int(review.get("rating") or 5)))
+    stars = "⭐" * rating
+    ts = review.get("createdAt") or order.get("updatedAt") or int(time.time() * 1000)
+    dt_str = datetime.datetime.fromtimestamp(ts / 1000.0).strftime("%m-%d %H:%M")
+    reviewer = (review.get("reviewerName") or order.get("dinerName") or "食客").strip()
+    items = order.get("items") or []
+    dish_summary = "、".join(
+        f"{it.get('name')}×{it.get('qty', 1)}" if int(it.get("qty") or 1) > 1 else str(it.get("name"))
+        for it in items
+    )
+    comment = (review.get("comment") or "").strip()
+    photos = review.get("photos") or []
+    lines = [
+        "🌟 【饼饼小厨房 · 收到订单评价啦！】",
+        f"评分：{stars}（{rating}/5）",
+        f"评价人：{reviewer}（用餐时间：{order.get('mealTime', '')}）",
+        f"菜品：{dish_summary}",
+        f"评价时间：{dt_str}",
+        "——————————",
+    ]
+    if comment:
+        lines.append(f"评语：{comment}")
+    if photos:
+        lines.append(f"附带实拍图：{len(photos)} 张（紧接着发送）")
+    lines.append("订单已自动标记为「已完成」～")
+    return "\n".join(lines)
+
+
+def fetch_repo_file_bytes(gh_token: str, repo_path: str) -> bytes | None:
+    clean_path = (repo_path or "").lstrip("/")
+    if not clean_path:
+        return None
+    url = f"https://api.github.com/repos/{ORDER_REPO}/contents/{quote(clean_path, safe='/')}?ref=main"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {gh_token}",
+            "Accept": "application/vnd.github.raw",
+            "User-Agent": "bingbing-kitchen-bridge",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.read()
+
+
+def resolve_review_photo_bytes(gh_token: str, photo: dict) -> bytes | None:
+    repo_path = (photo.get("repoPath") or "").strip()
+    if repo_path:
+        try:
+            data = fetch_repo_file_bytes(gh_token, repo_path)
+            if data:
+                return data
+        except Exception as err:
+            LOGGER.warning("[WARN] 拉取评价原图 %s 失败，回退使用预览图: %s", repo_path, err)
+    data_url = (photo.get("dataUrl") or "").strip()
+    if data_url and "," in data_url:
+        try:
+            return base64.b64decode(data_url.split(",", 1)[1])
+        except Exception as err:
+            LOGGER.warning("[WARN] 解码评价预览图失败: %s", err)
+    return None
+
+
+def load_seen_state() -> tuple[set, set, dict, set]:
     if not os.path.exists(LOCAL_SEEN_PATH):
-        return set(), set(), {}
+        return set(), set(), {}, set()
     try:
         raw = json.load(open(LOCAL_SEEN_PATH, "r", encoding="utf-8"))
         if isinstance(raw, list):
-            return set(raw), set(), {}
+            return set(raw), set(), {}, set()
         if isinstance(raw, dict):
             edited = raw.get("edited")
             return (
                 set(raw.get("notified") or []),
                 set(raw.get("cancelled") or []),
                 edited if isinstance(edited, dict) else {},
+                set(raw.get("reviewed") or []),
             )
     except Exception:
         pass
-    return set(), set(), {}
+    return set(), set(), {}, set()
 
 
-def save_seen_state(seen_notified: set, seen_cancelled: set, seen_edited: dict):
+def save_seen_state(seen_notified: set, seen_cancelled: set, seen_edited: dict, seen_reviewed: set):
     with open(LOCAL_SEEN_PATH, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "notified": sorted(seen_notified),
                 "cancelled": sorted(seen_cancelled),
                 "edited": seen_edited,
+                "reviewed": sorted(seen_reviewed),
             },
             f,
             ensure_ascii=False,
@@ -372,7 +541,7 @@ def check_once(gh_token: str) -> int:
     if not state or not state.get("orders"):
         return 0
 
-    seen_notified, seen_cancelled, seen_edited = load_seen_state()
+    seen_notified, seen_cancelled, seen_edited, seen_reviewed = load_seen_state()
     wx = None
     notified_now = 0
     changed = False
@@ -405,7 +574,7 @@ def check_once(gh_token: str) -> int:
             continue
 
         # 2. 新订单通知
-        if oid not in seen_notified and not order.get("hermesNotifiedAt") and status != "ready":
+        if oid not in seen_notified and not order.get("hermesNotifiedAt") and status not in ("ready", "done"):
             if wx is None:
                 wx = load_hermes_weixin_account()
             resp = send_hermes_weixin_text(wx, format_order_message(order))
@@ -427,7 +596,7 @@ def check_once(gh_token: str) -> int:
         # 3. 订单修改通知（支持多人多次编辑，每次新 editedAt 都会触发一次提醒）
         edited_at = int(order.get("editedAt") or 0)
         last_edit_notified = max(int(order.get("hermesEditNotifiedAt") or 0), int(seen_edited.get(oid) or 0))
-        if edited_at > last_edit_notified:
+        if edited_at > last_edit_notified and status != "done":
             if wx is None:
                 wx = load_hermes_weixin_account()
             resp = send_hermes_weixin_text(wx, format_edit_message(order))
@@ -442,8 +611,50 @@ def check_once(gh_token: str) -> int:
             else:
                 LOGGER.warning("[WARN] 修改微信推送返回异常: %s", resp)
 
+        # 4. 订单评价通知（文字必达 + 尝试逐张发送评价实拍图，单图失败不影响文字送达）
+        review = order.get("review")
+        if isinstance(review, dict) and oid not in seen_reviewed and not order.get("hermesReviewNotifiedAt"):
+            if wx is None:
+                wx = load_hermes_weixin_account()
+            resp = send_hermes_weixin_text(wx, format_review_message(order))
+            ret = resp.get("ret", 0)
+            errcode = resp.get("errcode", 0)
+            if ret in (0, None) and errcode in (0, None):
+                sent_imgs = 0
+                photos = review.get("photos") or []
+                for idx, photo in enumerate(photos):
+                    if not isinstance(photo, dict):
+                        continue
+                    try:
+                        img_bytes = resolve_review_photo_bytes(gh_token, photo)
+                        if not img_bytes:
+                            continue
+                        time.sleep(0.4)
+                        img_resp = send_hermes_weixin_image(wx, img_bytes)
+                        iret = img_resp.get("ret", 0)
+                        ierr = img_resp.get("errcode", 0)
+                        if iret in (0, None) and ierr in (0, None):
+                            sent_imgs += 1
+                        else:
+                            LOGGER.warning("[WARN] 订单 %s 第 %d 张评价图发送失败（文字已送达）: %s", oid, idx + 1, img_resp)
+                    except Exception as img_exc:
+                        LOGGER.warning("[WARN] 订单 %s 第 %d 张评价图发送异常（文字已送达）: %s", oid, idx + 1, img_exc)
+
+                order["hermesReviewNotifiedAt"] = int(time.time() * 1000)
+                seen_reviewed.add(oid)
+                changed = True
+                notified_now += 1
+                LOGGER.info(
+                    "[REVIEW SENT] 订单 %s 评价已通过 Hermes 微信通知饼饼（附带图片成功 %d/%d 张）！",
+                    oid,
+                    sent_imgs,
+                    len(photos),
+                )
+            else:
+                LOGGER.warning("[WARN] 评价微信推送返回异常: %s", resp)
+
     if changed:
-        save_seen_state(seen_notified, seen_cancelled, seen_edited)
+        save_seen_state(seen_notified, seen_cancelled, seen_edited, seen_reviewed)
         if sha:
             try:
                 push_cloud_state(gh_token, state, sha)
@@ -456,9 +667,17 @@ def main():
     setup_logging()
     parser = argparse.ArgumentParser(description="饼饼小厨房 -> Hermes 默认微信 Bot 订单提醒桥接")
     parser.add_argument("--test", action="store_true", help="立即发送一条测试微信消息确认连通")
+    parser.add_argument("--test-image", type=str, default="", help="测试通过 Hermes 微信发送一张本地图片")
     parser.add_argument("--once", action="store_true", help="仅检查一次新订单后退出")
     parser.add_argument("--interval", type=int, default=15, help="轮询间隔（秒），默认 15 秒")
     args = parser.parse_args()
+
+    if args.test_image:
+        wx = load_hermes_weixin_account()
+        img_data = Path(args.test_image).read_bytes()
+        resp = send_hermes_weixin_image(wx, img_data)
+        LOGGER.info("Hermes 微信测试图片发送返回: %s", resp)
+        return
 
     if args.test:
         wx = load_hermes_weixin_account()

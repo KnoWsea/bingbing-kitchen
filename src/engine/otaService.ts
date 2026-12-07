@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export const KITCHEN_APP_VERSION = '1.3.5';
-export const KITCHEN_VERSION_CODE = 135;
+export const KITCHEN_APP_VERSION = '1.3.6';
+export const KITCHEN_VERSION_CODE = 136;
 
 export interface KitchenVersionManifest {
   appVersion: string;
