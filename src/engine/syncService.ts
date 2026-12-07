@@ -157,7 +157,7 @@ export async function verifyKitchenRepoAccess(cfg: CloudSyncConfig): Promise<str
     throw new Error('请先粘贴 GitHub Token');
   }
   if (!/^(github_pat_|ghp_|gho_|ghu_|ghs_)/i.test(tok)) {
-    throw new Error('这里需要填 GitHub Token（github_pat_ 或 ghp_ 开头），不能填 PushPlus Token');
+    throw new Error('Token 格式不对：请填 GitHub Token（github_pat_ 或 ghp_ 开头）');
   }
   let res: Response;
   try {

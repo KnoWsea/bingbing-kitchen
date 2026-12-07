@@ -50,16 +50,6 @@ export interface KitchenOrder {
   hermesEditNotifiedAt?: number;
 }
 
-export type WechatPushProvider = 'none' | 'pushplus' | 'wxpusher' | 'serverchan';
-
-export interface WechatPushConfig {
-  provider: WechatPushProvider;
-  /** PushPlus token / Server酱 SendKey / WxPusher appToken */
-  token: string;
-  /** WxPusher 专用接收 UID（UID_xxxx） */
-  wxpusherUid?: string;
-}
-
 export interface CloudSyncConfig {
   repo: string;
   token: string;

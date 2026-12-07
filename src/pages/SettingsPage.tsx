@@ -1,26 +1,20 @@
 import React, { useState } from 'react';
 import {
-  BellRing,
-  CheckCircle2,
   ClipboardPaste,
   Cloud,
   KeyRound,
   Link2,
-  Loader2,
   MessageCircle,
   RefreshCw,
-  Send,
 } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
 import {
   buildKitchenDownloadLink,
   decodeKitchenInviteCode,
-  sendCloudWechatPush,
 } from '../engine/notifyService';
 import { KITCHEN_APP_VERSION } from '../engine/otaService';
 import { DEFAULT_ORDER_REPO } from '../engine/syncService';
 import { useKitchen } from '../store/useKitchenStore';
-import type { KitchenOrder, WechatPushProvider } from '../types';
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -50,10 +44,8 @@ export const SettingsPage: React.FC = () => {
   const {
     prefs,
     syncConfig,
-    pushConfig,
     updatePrefs,
     saveSyncConfig,
-    savePushConfig,
     checkingUpdate,
     checkForUpdate,
     showToast,
@@ -63,11 +55,6 @@ export const SettingsPage: React.FC = () => {
   const [ghTokenDraft, setGhTokenDraft] = useState(syncConfig?.token || '');
   const [savingSync, setSavingSync] = useState(false);
   const [syncError, setSyncError] = useState('');
-
-  const [provider, setProvider] = useState<WechatPushProvider>(pushConfig.provider || 'pushplus');
-  const [pushToken, setPushToken] = useState(pushConfig.token || '');
-  const [wxUid, setWxUid] = useState(pushConfig.wxpusherUid || '');
-  const [testingPush, setTestingPush] = useState(false);
 
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [invitePaste, setInvitePaste] = useState('');
@@ -90,46 +77,12 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleSavePush = () => {
-    savePushConfig({
-      provider,
-      token: pushToken.trim(),
-      wxpusherUid: wxUid.trim(),
-    });
-  };
-
-  const handleTestPush = async () => {
-    const cfg = { provider, token: pushToken.trim(), wxpusherUid: wxUid.trim() };
-    savePushConfig(cfg);
-    setTestingPush(true);
-    try {
-      const dummy: KitchenOrder = {
-        id: 'test-order',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        dinerName: prefs.dinerName || '老丢丢',
-        mealTime: '测试下单',
-        items: [
-          { dishId: 'd01', name: '酸菜鱼', category: '大荤', cover: './dishes/d01.webp', qty: 1 },
-        ],
-        flavorTags: ['微辣'],
-        note: '饼饼小厨房微信推送测试成功！',
-        status: 'pending',
-      };
-      const res = await sendCloudWechatPush(cfg, dummy);
-      showToast(res.ok ? '测试微信已发送！' : `发送失败：${res.detail}`);
-    } finally {
-      setTestingPush(false);
-    }
-  };
-
   const handleCopyDownloadLink = async () => {
-    const hasCfg = Boolean(syncConfig?.token || pushConfig.token);
+    const hasCfg = Boolean(syncConfig?.token);
     const link = buildKitchenDownloadLink(
       hasCfg
         ? {
             sync: syncConfig ?? undefined,
-            push: pushConfig.token ? pushConfig : undefined,
             dinerName: '老丢丢',
           }
         : undefined
@@ -138,8 +91,8 @@ export const SettingsPage: React.FC = () => {
     showToast(
       ok
         ? hasCfg
-          ? '已复制下载链接（附带家庭免填配置）'
-          : '已复制下载链接（配好通知后再复制可附带免填配置）'
+          ? '已复制下载链接（已附带家庭免填配置）'
+          : '已复制下载链接（绑定云同步后再复制可自动免填 Token）'
         : '复制失败'
     );
   };
@@ -148,32 +101,24 @@ export const SettingsPage: React.FC = () => {
     const raw = rawText.trim();
     const code = raw.includes('setup=') ? decodeURIComponent(raw.split('setup=')[1].split('&')[0]) : raw;
     const payload = decodeKitchenInviteCode(code);
-    if (!payload) {
+    if (!payload?.sync?.token) {
       showToast('未识别到有效邀请链接');
       setShowPasteBox(true);
       return;
     }
-    if (payload.push?.token) {
-      savePushConfig(payload.push);
-      setProvider(payload.push.provider);
-      setPushToken(payload.push.token);
-      setWxUid(payload.push.wxpusherUid || '');
+    setRepoDraft(payload.sync.repo || DEFAULT_ORDER_REPO);
+    setGhTokenDraft(payload.sync.token);
+    try {
+      await saveSyncConfig(payload.sync);
+      if (payload.dinerName) updatePrefs({ dinerName: payload.dinerName });
+      setInvitePaste('');
+      setShowPasteBox(false);
+      showToast('已一键激活，以后永久免填！');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '云订单校验失败';
+      setSyncError(msg);
+      showToast(msg);
     }
-    if (payload.sync?.token) {
-      setRepoDraft(payload.sync.repo || DEFAULT_ORDER_REPO);
-      setGhTokenDraft(payload.sync.token);
-      try {
-        await saveSyncConfig(payload.sync);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '云订单校验失败';
-        setSyncError(msg);
-        showToast(msg);
-      }
-    }
-    if (payload.dinerName) updatePrefs({ dinerName: payload.dinerName });
-    setInvitePaste('');
-    setShowPasteBox(false);
-    showToast('已一键激活，以后永久免填！');
   };
 
   const handleQuickPasteInvite = async () => {
@@ -281,7 +226,7 @@ export const SettingsPage: React.FC = () => {
               type="text"
               value={invitePaste}
               onChange={(e) => setInvitePaste(e.target.value)}
-              placeholder="粘贴收到的邀请链接或 BBK1:... 口令"
+              placeholder="粘贴收到的下载链接或 BBK1:... 口令"
               className="flex-1 min-w-0 rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)]"
             />
             <button
@@ -295,99 +240,12 @@ export const SettingsPage: React.FC = () => {
         )}
       </section>
 
-      {/* 微信通知 · 通道一（云端推送） */}
-      <section className="bistro-card p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <BellRing className="h-4 w-4 text-[#D9534F]" />
-            <h2 className="text-sm font-extrabold text-[#3D261C]">云端微信推送</h2>
-          </div>
-          {pushConfig.provider !== 'none' && pushConfig.token ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F9F0] px-2 py-0.5 text-[10px] font-extrabold text-[#217D53]">
-              <CheckCircle2 className="h-3 w-3" />
-              已启用
-            </span>
-          ) : (
-            <span className="text-[10px] font-bold text-[#9A7F6E]">电脑关机也能推</span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-4 gap-1.5">
-          {(
-            [
-              ['pushplus', 'PushPlus'],
-              ['wxpusher', 'WxPusher'],
-              ['serverchan', 'Server酱'],
-              ['none', '关闭'],
-            ] as Array<[WechatPushProvider, string]>
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setProvider(k)}
-              className={`rounded-xl py-1.5 text-xs font-extrabold cursor-pointer ${
-                provider === k
-                  ? 'bg-[#3D261C] text-white'
-                  : 'bg-[#FFF9F1] text-[#7D6354] border border-[var(--border-soft)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {provider !== 'none' && (
-          <div className="space-y-2">
-            <input
-              type="password"
-              value={pushToken}
-              onChange={(e) => setPushToken(e.target.value)}
-              placeholder={
-                provider === 'pushplus'
-                  ? 'PushPlus Token（pushplus.plus 扫码获取）'
-                  : provider === 'wxpusher'
-                    ? 'WxPusher appToken（AT_xxxx）'
-                    : 'Server酱 SendKey（SCTxxxx）'
-              }
-              className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-semibold text-[#3D261C] outline-none focus:border-[var(--primary)]"
-            />
-            {provider === 'wxpusher' && (
-              <input
-                type="text"
-                value={wxUid}
-                onChange={(e) => setWxUid(e.target.value)}
-                placeholder="接收人 UID（UID_xxxx）"
-                className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-semibold text-[#3D261C] outline-none focus:border-[var(--primary)]"
-              />
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleSavePush}
-                className="bistro-btn-soft flex-1 py-2 text-xs font-extrabold"
-              >
-                保存
-              </button>
-              <button
-                type="button"
-                disabled={testingPush || !pushToken.trim()}
-                onClick={() => void handleTestPush()}
-                className="bistro-btn-primary flex-1 py-2 text-xs font-extrabold flex items-center justify-center gap-1"
-              >
-                {testingPush ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                发测试
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 云同步 + 本机 Hermes 微信（通道二） */}
+      {/* 云同步 + 本机 Hermes 微信通知（唯一通知通道） */}
       <section className="bistro-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <MessageCircle className="h-4 w-4 text-[#2E9E6B]" />
-            <h2 className="text-sm font-extrabold text-[#3D261C]">云同步 &amp; Hermes 微信</h2>
+            <h2 className="text-sm font-extrabold text-[#3D261C]">云同步 &amp; Hermes 微信通知</h2>
           </div>
           {syncConfig?.token ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F9F0] px-2 py-0.5 text-[10px] font-extrabold text-[#217D53]">
@@ -395,7 +253,7 @@ export const SettingsPage: React.FC = () => {
               已连接
             </span>
           ) : (
-            <span className="text-[10px] font-bold text-[#9A7F6E]">GitHub 私有订单仓</span>
+            <span className="text-[10px] font-bold text-[#9A7F6E]">下单/修改/取消自动推微信</span>
           )}
         </div>
 

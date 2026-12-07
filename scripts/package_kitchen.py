@@ -342,10 +342,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "家庭共享点单可多人编辑 · 复制下载链接免填配置",
+        "releaseTitle": "极简设置 · 统一仅保留 Hermes 微信通知",
         "releaseNotes": [
-            "订单页支持家庭多人共同查看与直接编辑（加菜/删菜/改份数/改日历用餐时间/改口味），修改后云端同步并双通道微信通知大厨",
-            "设置页新增「复制下载链接」，自动附带家庭免填配置；下载页支持直接装 APK 并自动带口令",
+            "移除 PushPlus / WxPusher / Server酱 等冗余配置，统一保留「云同步 & Hermes 微信通知」单通道",
+            "设置页更清爽，只需绑定一次 GitHub 订单仓或点一下下载链接即可永久免填 Token",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,

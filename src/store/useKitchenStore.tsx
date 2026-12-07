@@ -3,9 +3,6 @@ import { DEFAULT_DISHES } from '../data/menu';
 import {
   decodeKitchenInviteCode,
   extractInviteFromLocation,
-  sendCloudWechatCancelPush,
-  sendCloudWechatEditPush,
-  sendCloudWechatPush,
 } from '../engine/notifyService';
 import {
   applyKitchenUpdate,
@@ -33,14 +30,12 @@ import type {
   OrderDishSnapshot,
   OrderStatus,
   PushResult,
-  WechatPushConfig,
 } from '../types';
 
 const LS_KEYS = {
   CLOUD_STATE: 'bbk_cloud_state_v1',
   CART: 'bbk_cart_v1',
   SYNC_CFG: 'bbk_sync_cfg_v1',
-  PUSH_CFG: 'bbk_push_cfg_v1',
   PREFS: 'bbk_prefs_v1',
 };
 
@@ -55,12 +50,6 @@ const EMPTY_STATE: KitchenCloudState = {
 const DEFAULT_PREFS: AppPreferences = {
   role: 'diner',
   dinerName: '老丢丢',
-};
-
-const DEFAULT_PUSH: WechatPushConfig = {
-  provider: 'none',
-  token: '',
-  wxpusherUid: '',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -89,7 +78,6 @@ interface KitchenContextValue {
   cartCount: number;
   prefs: AppPreferences;
   syncConfig: CloudSyncConfig | null;
-  pushConfig: WechatPushConfig;
   syncing: boolean;
   lastSyncedAt: number | null;
   toastMessage: string;
@@ -119,7 +107,6 @@ interface KitchenContextValue {
   addCustomDish: (dish: { name: string; category: DishCategory; desc: string; spicy: 0 | 1 | 2 }) => Promise<void>;
   removeCustomDish: (dishId: string) => Promise<void>;
   saveSyncConfig: (cfg: CloudSyncConfig | null) => Promise<void>;
-  savePushConfig: (cfg: WechatPushConfig) => void;
   syncNow: (manual?: boolean) => Promise<void>;
   reorderFromOrder: (order: KitchenOrder) => void;
   availableUpdate: KitchenVersionManifest | null;
@@ -144,9 +131,6 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
   const [syncConfig, setSyncConfig] = useState<CloudSyncConfig | null>(() =>
     readJson<CloudSyncConfig | null>(LS_KEYS.SYNC_CFG, null)
-  );
-  const [pushConfig, setPushConfig] = useState<WechatPushConfig>(() =>
-    readJson<WechatPushConfig>(LS_KEYS.PUSH_CFG, DEFAULT_PUSH)
   );
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
@@ -174,13 +158,9 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const invite = extractInviteFromLocation();
     if (!invite) return;
     if (invite.sync?.token) {
-      const cfg = { repo: invite.sync.repo || DEFAULT_ORDER_REPO, token: invite.sync.token };
+      const cfg = { repo: invite.sync.repo || DEFAULT_ORDER_REPO, token: cleanToken(invite.sync.token) };
       setSyncConfig(cfg);
       writeJson(LS_KEYS.SYNC_CFG, cfg);
-    }
-    if (invite.push?.provider && invite.push.token) {
-      setPushConfig(invite.push);
-      writeJson(LS_KEYS.PUSH_CFG, invite.push);
     }
     if (invite.dinerName) {
       setPrefs((prev) => {
@@ -194,12 +174,12 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch {
       // ignore
     }
-    showToast('已自动激活云端订单与微信通知配置！');
+    showToast('已自动激活云同步与 Hermes 微信通知！');
   }, [showToast]);
 
   // 首次在未配置状态打开（如刚从带配置的下载页装完 APK）：静默尝试读取剪贴板里的 BBK1:... 自动激活
   useEffect(() => {
-    if (syncConfig?.token || pushConfig.token) return;
+    if (syncConfig?.token) return;
     const tryClipboard = async () => {
       try {
         if (!navigator.clipboard?.readText) return;
@@ -208,16 +188,10 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const raw = txt.trim();
         const code = raw.includes('setup=') ? decodeURIComponent(raw.split('setup=')[1].split('&')[0]) : raw;
         const payload = decodeKitchenInviteCode(code);
-        if (!payload) return;
-        if (payload.sync?.token) {
-          const cfg = { repo: payload.sync.repo || DEFAULT_ORDER_REPO, token: cleanToken(payload.sync.token) };
-          setSyncConfig(cfg);
-          writeJson(LS_KEYS.SYNC_CFG, cfg);
-        }
-        if (payload.push?.provider && payload.push.token) {
-          setPushConfig(payload.push);
-          writeJson(LS_KEYS.PUSH_CFG, payload.push);
-        }
+        if (!payload?.sync?.token) return;
+        const cfg = { repo: payload.sync.repo || DEFAULT_ORDER_REPO, token: cleanToken(payload.sync.token) };
+        setSyncConfig(cfg);
+        writeJson(LS_KEYS.SYNC_CFG, cfg);
         if (payload.dinerName) {
           setPrefs((prev) => {
             const next = { ...prev, dinerName: payload.dinerName! };
@@ -232,11 +206,11 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     void tryClipboard();
     const onFocus = () => {
-      if (!syncConfig?.token && !pushConfig.token) void tryClipboard();
+      if (!syncConfig?.token) void tryClipboard();
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [syncConfig, pushConfig.token, showToast]);
+  }, [syncConfig, showToast]);
 
   const persistState = useCallback((next: KitchenCloudState) => {
     setCloudState(next);
@@ -394,15 +368,15 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       clearCart();
       updatePrefs({ dinerName: order.dinerName });
 
-      // 并行触发：1) 云端订单仓（同时驱动本机 Hermes 微信通知）  2) 24h 纯云端微信直推
-      const [cloudRes, wechatRes] = await Promise.all([
-        pushStateToCloud(nextState, `order: ${order.dinerName} 点了 ${order.items.length} 道菜`),
-        sendCloudWechatPush(pushConfig, order),
-      ]);
+      // 同步云订单仓，由本机 Hermes 微信桥接自动发送微信通知
+      const cloudRes = await pushStateToCloud(
+        nextState,
+        `order: ${order.dinerName} 点了 ${order.items.length} 道菜`
+      );
 
-      return { order, results: [wechatRes, cloudRes] };
+      return { order, results: [cloudRes] };
     },
-    [dishes, cart, persistState, clearCart, updatePrefs, pushStateToCloud, pushConfig]
+    [dishes, cart, persistState, clearCart, updatePrefs, pushStateToCloud]
   );
 
   const checkForUpdate = useCallback(
@@ -508,18 +482,18 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
       persistState(nextState);
 
-      const [cloudRes, wechatRes] = await Promise.all([
-        pushStateToCloud(nextState, `order-edit: ${updatedOrder.editedBy} 修改了点单`),
-        sendCloudWechatEditPush(pushConfig, updatedOrder),
-      ]);
+      const cloudRes = await pushStateToCloud(
+        nextState,
+        `order-edit: ${updatedOrder.editedBy} 修改了点单`
+      );
 
-      if (wechatRes.ok || cloudRes.ok) {
-        showToast('订单已修改并同步，已微信通知饼饼！');
+      if (cloudRes.ok) {
+        showToast('订单已修改并同步，Hermes 将通知饼饼！');
       } else {
-        showToast('订单已在本地修改（未配置云端同步）');
+        showToast('订单已在本地修改（未连接云同步）');
       }
     },
-    [prefs.dinerName, persistState, pushStateToCloud, pushConfig, showToast]
+    [prefs.dinerName, persistState, pushStateToCloud, showToast]
   );
 
   const cancelOrder = useCallback(
@@ -542,18 +516,18 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
       persistState(nextState);
 
-      const [cloudRes, wechatRes] = await Promise.all([
-        pushStateToCloud(nextState, `order-cancel: ${cancelledOrder.dinerName} 取消了点单`),
-        sendCloudWechatCancelPush(pushConfig, cancelledOrder),
-      ]);
+      const cloudRes = await pushStateToCloud(
+        nextState,
+        `order-cancel: ${cancelledOrder.dinerName} 取消了点单`
+      );
 
-      if (wechatRes.ok || cloudRes.ok) {
-        showToast('订单已取消，已通知饼饼！');
+      if (cloudRes.ok) {
+        showToast('订单已取消并同步，Hermes 将通知饼饼！');
       } else {
-        showToast('订单已在本地取消（未配置微信推送）');
+        showToast('订单已在本地取消（未连接云同步）');
       }
     },
-    [persistState, pushStateToCloud, pushConfig, showToast]
+    [persistState, pushStateToCloud, showToast]
   );
 
   const updateOrderStatus = useCallback(
@@ -658,15 +632,6 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [persistState, showToast]
   );
 
-  const savePushConfig = useCallback(
-    (cfg: WechatPushConfig) => {
-      setPushConfig(cfg);
-      writeJson(LS_KEYS.PUSH_CFG, cfg);
-      showToast('微信推送配置已保存');
-    },
-    [showToast]
-  );
-
   const reorderFromOrder = useCallback(
     (order: KitchenOrder) => {
       const next: CartItem[] = order.items
@@ -688,7 +653,6 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         cartCount,
         prefs,
         syncConfig,
-        pushConfig,
         syncing,
         lastSyncedAt,
         toastMessage,
@@ -705,7 +669,6 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addCustomDish,
         removeCustomDish,
         saveSyncConfig,
-        savePushConfig,
         syncNow,
         reorderFromOrder,
         availableUpdate,
