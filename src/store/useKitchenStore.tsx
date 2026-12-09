@@ -195,6 +195,7 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const isIOS =
       /iPhone|iPad|iPod/i.test(ua) ||
       (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isHarmonyBrowser = /OpenHarmony|ArkWeb|HarmonyOS/i.test(ua) && !/Android/i.test(ua);
     const isStandalone =
       (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)')?.matches) ||
       Boolean(typeof navigator !== 'undefined' && (navigator as { standalone?: boolean }).standalone);
@@ -221,8 +222,8 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
     }
 
-    // iOS Safari 浏览器态保留地址栏 #setup=... 以便「添加到主屏幕」时桌面图标自带配置；独立 App 及其他端则清理
-    if (!(isIOS && !isStandalone)) {
+    // iOS Safari 与纯血鸿蒙华为浏览器非独立态保留地址栏 #setup=...，确保「添加到桌面」自带家庭免填配置
+    if (!((isIOS || isHarmonyBrowser) && !isStandalone)) {
       try {
         window.history.replaceState(null, '', window.location.pathname);
       } catch {

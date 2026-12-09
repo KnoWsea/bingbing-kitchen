@@ -240,20 +240,32 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
       <button id="copySetupBtn" type="button" class="setup-copy-btn">复制激活口令（备用）</button>
     </div>
 
-    <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/{apk_name}">
-      Android 下载安装 APK（国内高速）
-    </a>
-    <div class="tip">
-      <strong>安卓安装提示：</strong><br />
-      点击上方红色按钮直接下载安装（最新版内置自动弹窗更新与免填配置）；安装完打开 App 即可自动激活！
+    <div id="harmonyBanner" class="setup-badge" style="background:#EEF5FF;border-color:#BBD6FB;color:#275394;">
+      📱 检测到纯血鸿蒙系统：无需下载 APK，点击下方绿色按钮并用 <strong>华为浏览器「添加至桌面」</strong> 即可全屏使用并自动免填 Token！
     </div>
 
-    <a id="iosBtn" class="btn btn-ios" href="./app/">
-      iPhone / iPad / 网页直接打开
-    </a>
-    <div class="tip">
-      <strong>苹果手机添加到桌面：</strong><br />
-      用 <strong>Safari</strong> 点击上方绿色按钮打开 → 点底部「分享」→「添加到主屏幕」，即可全屏使用并显示搞搞与九月图标。
+    <div id="blocksContainer" style="display:flex;flex-direction:column;">
+      <div id="apkBlock">
+        <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/{apk_name}">
+          Android / 鸿蒙 4 及以下 · 下载 APK
+        </a>
+        <div class="tip">
+          <strong>安卓 / 鸿蒙 4 及以下：</strong><br />
+          点击上方红色按钮直接下载安装（内置自动更新与免填配置）；安装完打开 App 即可自动激活！
+        </div>
+      </div>
+
+      <div id="webBlock">
+        <a id="iosBtn" class="btn btn-ios" href="./app/">
+          鸿蒙 5/6 · iPhone / iPad · 网页桌面版
+        </a>
+        <div class="tip">
+          <strong>华为鸿蒙 5 / 6（纯血鸿蒙）：</strong><br />
+          用 <strong>华为浏览器</strong> 点上方绿色按钮打开 → 点底部菜单（∷）→「添加至桌面」，即可免装 APK 全屏使用并自动同步最新版。<br />
+          <strong>苹果 iPhone / iPad：</strong><br />
+          用 <strong>Safari</strong> 点上方绿色按钮打开 → 点底部「分享」→「添加到主屏幕」。
+        </div>
+      </div>
     </div>
 
     <div class="mirrors">
@@ -263,6 +275,21 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
   </div>
   <script>
     (function () {{
+      var ua = navigator.userAgent || '';
+      var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var isHarmonyNext = /OpenHarmony|ArkWeb|HarmonyOS/i.test(ua) && !/Android/i.test(ua);
+      var blocksContainer = document.getElementById('blocksContainer');
+      var webBlock = document.getElementById('webBlock');
+      var apkBlock = document.getElementById('apkBlock');
+      var harmonyBanner = document.getElementById('harmonyBanner');
+
+      if (isHarmonyNext || isIOS) {{
+        blocksContainer.insertBefore(webBlock, apkBlock);
+      }}
+      if (isHarmonyNext && harmonyBanner) {{
+        harmonyBanner.classList.add('show');
+      }}
+
       var hash = location.hash || '';
       var m = hash.match(/setup=([^&]+)/);
       var setupCode = m ? decodeURIComponent(m[1]) : '';
@@ -354,10 +381,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "全 49 道私房菜新增详细做法展示 + 支持随时编辑",
+        "releaseTitle": "完美适配华为鸿蒙 5/6 桌面版 + 免填配置保留",
         "releaseNotes": [
-            "点开任意菜品详情即可查看完整「私房做法」：预计耗时、难度、准备食材、分步做法与大厨贴士",
-            "详情页支持大厨一键修改/补充自家独门做法并云端同步；后厨上架新菜也支持顺手录入做法",
+            "下载页自动识别华为鸿蒙 5/6（纯血鸿蒙），优先置顶「网页桌面版」并提供华为浏览器「添加至桌面」一步引导",
+            "鸿蒙浏览器非独立态自动保留 #setup= 家庭免填参数，添加到桌面后打开同样永久免填 Token 与自动同步最新版",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,

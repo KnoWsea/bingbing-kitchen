@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BottomNav, type KitchenTab } from './components/BottomNav';
+import { HarmonyInstallTip } from './components/HarmonyInstallTip';
 import { KitchenUpdateBanner } from './components/KitchenUpdateBanner';
 import { KitchenManagePage } from './pages/KitchenManagePage';
 import { MenuPage } from './pages/MenuPage';
@@ -14,6 +15,7 @@ const MainShell: React.FC = () => {
   return (
     <div className="min-h-screen bg-kitchen-paper safe-top relative">
       <KitchenUpdateBanner />
+      <HarmonyInstallTip />
 
       {toastMessage && (
         <div className="fixed inset-x-0 bottom-40 md:bottom-24 z-50 flex justify-center px-4 pointer-events-none">

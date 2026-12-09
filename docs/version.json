@@ -1,15 +1,15 @@
 {
-  "appVersion": "1.3.12",
-  "versionCode": 142,
-  "bundleVersion": "1.3.12",
-  "bundleUrl": "ota/bundle-v1.3.12.zip",
+  "appVersion": "1.3.13",
+  "versionCode": 143,
+  "bundleVersion": "1.3.13",
+  "bundleUrl": "ota/bundle-v1.3.13.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.12.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.12.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.12.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.12.zip",
-    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.12.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.12.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.13.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.13.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.13.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.13.zip",
+    "https://knowsea.github.io/bingbing-kitchen/ota/bundle-v1.3.13.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/bundle-v1.3.13.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/bingbing-kitchen-v1.3.5.apk",
   "androidDownloadUrls": [
@@ -23,11 +23,11 @@
   ],
   "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
   "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-  "releaseTitle": "全 49 道私房菜新增详细做法展示 + 支持随时编辑",
+  "releaseTitle": "完美适配华为鸿蒙 5/6 桌面版 + 免填配置保留",
   "releaseNotes": [
-    "点开任意菜品详情即可查看完整「私房做法」：预计耗时、难度、准备食材、分步做法与大厨贴士",
-    "详情页支持大厨一键修改/补充自家独门做法并云端同步；后厨上架新菜也支持顺手录入做法"
+    "下载页自动识别华为鸿蒙 5/6（纯血鸿蒙），优先置顶「网页桌面版」并提供华为浏览器「添加至桌面」一步引导",
+    "鸿蒙浏览器非独立态自动保留 #setup= 家庭免填参数，添加到桌面后打开同样永久免填 Token 与自动同步最新版"
   ],
-  "updatedAt": "2026-12-07T19:38:48+08:00",
+  "updatedAt": "2026-12-09T09:59:41+08:00",
   "dishCount": 49
 }
