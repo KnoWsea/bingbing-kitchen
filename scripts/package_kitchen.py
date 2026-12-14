@@ -112,8 +112,8 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>饼饼小厨房 · Android &amp; iOS 安装页</title>
-  <link rel="icon" type="image/png" href="./app/icon-192.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./app/icon-192.png?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png?v=2" />
   <style>
     * {{ box-sizing: border-box; }}
     body {{
@@ -230,7 +230,7 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
 </head>
 <body>
   <div class="card">
-    <img class="logo" src="./app/icon-192.png" alt="饼饼小厨房" />
+    <img class="logo" src="./app/icon-192.png?v=2" alt="饼饼小厨房" />
     <h1>饼饼小厨房</h1>
     <div class="sub-title">49 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
     <div id="ver" class="pill">v{version} · 支持免重装热更新</div>
@@ -381,10 +381,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "完美适配华为鸿蒙 5/6 桌面版 + 免填配置保留",
+        "releaseTitle": "全新「厨师团子」图标上线，与背诵、影院统一家族风格",
         "releaseNotes": [
-            "下载页自动识别华为鸿蒙 5/6（纯血鸿蒙），优先置顶「网页桌面版」并提供华为浏览器「添加至桌面」一步引导",
-            "鸿蒙浏览器非独立态自动保留 #setup= 家庭免填参数，添加到桌面后打开同样永久免填 Token 与自动同步最新版",
+            "饼饼小厨房全端图标（Android 桌面图标 / iOS 与鸿蒙桌面版 / 下载站门户）升级为同系列奶油底白团子厨师造型（厨师帽 + 小木勺），与老丢丢背诵、四宝影院保持统一视觉家族风格",
+            "同步发布 Android v1.3.14 安装包，安卓端直接覆盖安装即可刷新桌面新图标（数据完全保留）",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 49,
