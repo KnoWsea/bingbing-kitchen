@@ -9,6 +9,7 @@
    - 写入双端安装引导页 docs/index.html 与 docs/version.json
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -26,6 +27,32 @@ DOCS_APP_DIR = os.path.join(DOCS_DIR, "app")
 DOCS_OTA_DIR = os.path.join(DOCS_DIR, "ota")
 DOCS_RELEASES_DIR = os.path.join(DOCS_DIR, "releases")
 APK_DEBUG_PATH = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk")
+BASELINE_FILE = os.path.join(REPO_ROOT, "scripts", ".apk_baseline_hashes.json")
+OTA_EXCLUDE_NAMES = {"icon-source.png", "icon-512.png", "apple-touch-icon.png", "icon-192.png", "favicon.svg"}
+
+
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _is_always_in_delta(rel: str) -> bool:
+    low = rel.lower()
+    if low in ("index.html", "sw.js", "manifest.webmanifest"):
+        return True
+    if low.startswith("assets/") and (low.endswith(".js") or low.endswith(".css")):
+        return True
+    return False
+
+
+def _ver_code(ver: str) -> int:
+    parts = [int(p) for p in re.findall(r"\d+", ver)[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    return parts[0] * 100 + parts[1] * 10 + parts[2]
 
 
 def optimize_dish_covers():
@@ -82,17 +109,51 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         shutil.rmtree(DOCS_APP_DIR)
     shutil.copytree(DIST_DIR, DOCS_APP_DIR)
 
-    # 2. 打包 OTA 热更新包
+    # 2. 打包瘦身全量 OTA 热更新包（剔除无用原图与网页大图标，兼容老 APK）+ 极速增量差量包（~140KB）
     ota_name = f"bundle-v{version}.zip"
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
+    cur_hashes: dict[str, str] = {}
     with zipfile.ZipFile(ota_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for root, _, files in os.walk(DIST_DIR):
             for fn in files:
+                if fn in OTA_EXCLUDE_NAMES:
+                    continue
                 full = os.path.join(root, fn)
                 rel = os.path.relpath(full, DIST_DIR).replace("\\", "/")
+                cur_hashes[rel] = _sha256_file(full)
                 zf.write(full, rel)
     ota_mb = os.path.getsize(ota_path) / (1024.0 * 1024.0)
-    print(f"[OK] 已生成 OTA 热更新包: {ota_path} ({ota_mb:.2f} MB)")
+    print(f"[OK] 已生成瘦身全量 OTA 包: {ota_path} ({ota_mb:.2f} MB)")
+
+    apk_code = _ver_code(apk_ver)
+    if apk_ver == version:
+        baseline = {"apkVersion": apk_ver, "apkVersionCode": apk_code, "files": cur_hashes}
+        with open(BASELINE_FILE, "w", encoding="utf-8") as bf:
+            json.dump(baseline, bf, ensure_ascii=False, indent=2)
+    else:
+        if os.path.isfile(BASELINE_FILE):
+            with open(BASELINE_FILE, "r", encoding="utf-8") as bf:
+                baseline = json.load(bf)
+        else:
+            baseline = {"apkVersion": apk_ver, "apkVersionCode": apk_code, "files": {}}
+
+    base_files: dict[str, str] = baseline.get("files", {})
+    delta_base_code = int(baseline.get("apkVersionCode", apk_code))
+    delta_name = f"delta-v{version}.zip"
+    delta_path = os.path.join(DOCS_OTA_DIR, delta_name)
+    delta_count = 0
+    with zipfile.ZipFile(delta_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as dzf:
+        for root, _, files in os.walk(DIST_DIR):
+            for fn in files:
+                if fn in OTA_EXCLUDE_NAMES:
+                    continue
+                full = os.path.join(root, fn)
+                rel = os.path.relpath(full, DIST_DIR).replace("\\", "/")
+                if _is_always_in_delta(rel) or base_files.get(rel) != cur_hashes.get(rel):
+                    dzf.write(full, rel)
+                    delta_count += 1
+    delta_kb = os.path.getsize(delta_path) / 1024.0
+    print(f"[OK] 已生成极速增量 OTA 包: {delta_path} ({delta_kb:.1f} KB, {delta_count} files, baseCode={delta_base_code})")
 
     # 3. 同步 Android APK 到 docs/releases/（仅在未显式指定旧版 APK 或目标文件尚不存在时复制）
     apk_name = f"bingbing-kitchen-v{apk_ver}.apk"
@@ -349,42 +410,48 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         f.write(landing_html)
 
     # 5. 写入 docs/version.json
-    ver_parts = [int(p) for p in re.findall(r"\d+", version)[:3]]
-    while len(ver_parts) < 3:
-        ver_parts.append(0)
-    ver_code = ver_parts[0] * 100 + ver_parts[1] * 10 + ver_parts[2]
+    ver_code = _ver_code(version)
     raw_ota = f"https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/{ota_name}"
+    raw_delta = f"https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/ota/{delta_name}"
     raw_apk = f"https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/releases/{apk_name}"
     rel_apk = f"https://github.com/KnoWsea/bingbing-kitchen/releases/download/v{apk_ver}/{apk_name}"
     manifest = {
         "appVersion": version,
         "versionCode": ver_code,
+        "apkVersionCode": apk_code,
         "bundleVersion": version,
         "bundleUrl": f"ota/{ota_name}",
         "bundleUrls": [
-            f"https://gh-proxy.org/{raw_ota}",
             f"https://gh-proxy.com/{raw_ota}",
-            f"https://hk.gh-proxy.com/{raw_ota}",
             f"https://edgeone.gh-proxy.com/{raw_ota}",
+            f"https://gh-proxy.org/{raw_ota}",
             f"https://knowsea.github.io/bingbing-kitchen/ota/{ota_name}",
-            f"https://ghfast.top/{raw_ota}",
+            f"https://hk.gh-proxy.com/{raw_ota}",
         ],
-        "androidDownloadUrl": f"https://gh-proxy.org/{raw_apk}",
+        "deltaBundleUrl": f"ota/{delta_name}",
+        "deltaBundleUrls": [
+            f"https://gh-proxy.com/{raw_delta}",
+            f"https://edgeone.gh-proxy.com/{raw_delta}",
+            f"https://gh-proxy.org/{raw_delta}",
+            f"https://knowsea.github.io/bingbing-kitchen/ota/{delta_name}",
+            f"https://hk.gh-proxy.com/{raw_delta}",
+        ],
+        "deltaBaseVersionCode": delta_base_code,
+        "androidDownloadUrl": f"https://gh-proxy.com/{raw_apk}",
         "androidDownloadUrls": [
-            f"https://gh-proxy.org/{raw_apk}",
             f"https://gh-proxy.com/{raw_apk}",
-            f"https://hk.gh-proxy.com/{raw_apk}",
             f"https://edgeone.gh-proxy.com/{raw_apk}",
+            f"https://gh-proxy.org/{raw_apk}",
             f"https://knowsea.github.io/bingbing-kitchen/releases/{apk_name}",
-            f"https://ghfast.top/{raw_apk}",
-            f"https://gh-proxy.org/{rel_apk}",
+            f"https://hk.gh-proxy.com/{raw_apk}",
+            f"https://gh-proxy.com/{rel_apk}",
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "素菜菜单上新：金黄香脆「土豆饼」上线（附暖阳手绘封面与家常做法）",
+        "releaseTitle": "极速更新引擎上线：3 节点并发竞速 + 增量差量包 + 慢速自动切换",
         "releaseNotes": [
-            "素菜分类新增第 50 道私房菜「土豆饼」（外酥里糯、葱香焦脆），配套绘制同款暖阳手绘封面图与完整家常做法步骤",
-            "纯 OTA 免重装极速热更新，手机端更新后自动出现在「素」菜单中，可直接点单与查看做法",
+            "升级手机端原生更新引擎：OTA 热更新支持 3 节点直连并发竞速、低速自动熔断切节点，并复用本地已有菜品图片",
+            "剔除更新包内 1.1 MB 无用大图，后续加新菜热更新体积从 2.81 MB 骤降至约 150 KB，1～2 秒极速完成（本次需覆盖安装一次 v1.3.16 新包启用新引擎）",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 50,

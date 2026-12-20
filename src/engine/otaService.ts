@@ -1,13 +1,19 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export const KITCHEN_APP_VERSION = '1.3.15';
-export const KITCHEN_VERSION_CODE = 145;
+export const KITCHEN_APP_VERSION = '1.3.16';
+export const KITCHEN_VERSION_CODE = 146;
 
 export interface KitchenVersionManifest {
   appVersion: string;
+  versionCode?: number;
+  apkVersionCode?: number;
   bundleVersion?: string;
   bundleUrl?: string;
   bundleUrls?: string[];
+  deltaBundleUrl?: string;
+  deltaBundleUrls?: string[];
+  deltaBaseVersionCode?: number;
+  androidDownloadUrl?: string;
   androidDownloadUrls?: string[];
   releaseTitle?: string;
   releaseNotes?: string[];
@@ -22,11 +28,20 @@ export interface KitchenDownloadProgress {
 }
 
 interface ApkUpdaterPlugin {
+  getAppInfo?(): Promise<{ versionCode?: number; versionName?: string }>;
+  downloadAndInstall?(options: {
+    url?: string;
+    urls?: string[];
+    fileName?: string;
+  }): Promise<{ status: 'installing' | 'need_permission'; filePath?: string }>;
   downloadAndApplyWebBundle(options: {
     url?: string;
     urls?: string[];
+    deltaUrl?: string;
+    deltaUrls?: string[];
+    baseVersionCode?: number;
     bundleVersion: string;
-  }): Promise<{ status: 'applied'; bundleVersion: string }>;
+  }): Promise<{ status: 'applied'; bundleVersion: string; incremental?: boolean }>;
   readClipboardText(): Promise<{ text?: string }>;
   addListener(
     eventName: 'downloadProgress',
@@ -35,6 +50,25 @@ interface ApkUpdaterPlugin {
 }
 
 const ApkUpdater = registerPlugin<ApkUpdaterPlugin>('ApkUpdater');
+
+let cachedNativeVersionCode: number | null = null;
+async function getInstalledNativeVersionCode(): Promise<number> {
+  if (cachedNativeVersionCode !== null) return cachedNativeVersionCode;
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater')) {
+    try {
+      const info = await ApkUpdater.getAppInfo?.();
+      if (info && typeof info.versionCode === 'number' && info.versionCode > 0) {
+        cachedNativeVersionCode = info.versionCode;
+        return info.versionCode;
+      }
+    } catch {
+      // 老版 APK 未提供 getAppInfo，视为 <= 144
+    }
+    cachedNativeVersionCode = 144;
+    return 144;
+  }
+  return KITCHEN_VERSION_CODE;
+}
 
 /**
  * 优先走 Android 原生 ClipboardManager（前台有焦点即可直接读取，绕过 WebView 静默权限拦截），
@@ -65,10 +99,10 @@ export async function readClipboardTextSafe(): Promise<string> {
  * 实测国内低延迟高带宽多节点清单源（均支持实时同步最新 commit，无 12h CDN 旧缓存）
  */
 const MANIFEST_URLS = [
-  'https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/version.json',
-  'https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/version.json',
   'https://knowsea.github.io/bingbing-kitchen/version.json',
+  'https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/version.json',
   'https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/version.json',
+  'https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/version.json',
   'https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/version.json',
 ];
 
@@ -92,15 +126,34 @@ function buildFastBundleUrls(manifest: KitchenVersionManifest): string[] {
   };
   if (rel) {
     const raw = `https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/${rel}`;
-    add(`https://gh-proxy.org/${raw}`);
     add(`https://gh-proxy.com/${raw}`);
-    add(`https://hk.gh-proxy.com/${raw}`);
     add(`https://edgeone.gh-proxy.com/${raw}`);
+    add(`https://gh-proxy.org/${raw}`);
     add(`https://knowsea.github.io/bingbing-kitchen/${rel}`);
-    add(`https://ghfast.top/${raw}`);
+    add(`https://hk.gh-proxy.com/${raw}`);
   }
   if (Array.isArray(manifest.bundleUrls)) {
     manifest.bundleUrls.forEach(add);
+  }
+  return list;
+}
+
+function buildFastDeltaUrls(manifest: KitchenVersionManifest): string[] {
+  const rel = (manifest.deltaBundleUrl || '').replace(/^\/+/, '');
+  const list: string[] = [];
+  const add = (u?: string) => {
+    if (u && u.trim() && !list.includes(u.trim())) list.push(u.trim());
+  };
+  if (rel) {
+    const raw = `https://raw.githubusercontent.com/KnoWsea/bingbing-kitchen/main/docs/${rel}`;
+    add(`https://gh-proxy.com/${raw}`);
+    add(`https://edgeone.gh-proxy.com/${raw}`);
+    add(`https://gh-proxy.org/${raw}`);
+    add(`https://knowsea.github.io/bingbing-kitchen/${rel}`);
+    add(`https://hk.gh-proxy.com/${raw}`);
+  }
+  if (Array.isArray(manifest.deltaBundleUrls)) {
+    manifest.deltaBundleUrls.forEach(add);
   }
   return list;
 }
@@ -174,16 +227,23 @@ export async function fetchKitchenManifest(): Promise<KitchenVersionManifest | n
 
 export async function checkKitchenUpdateSilent(): Promise<{
   hasUpdate: boolean;
+  needsApkInstall?: boolean;
   remoteVersion: string;
   manifest: KitchenVersionManifest | null;
 }> {
   const manifest = await fetchKitchenManifest();
   if (!manifest) {
-    return { hasUpdate: false, remoteVersion: KITCHEN_APP_VERSION, manifest: null };
+    return { hasUpdate: false, needsApkInstall: false, remoteVersion: KITCHEN_APP_VERSION, manifest: null };
   }
   const remoteVersion = manifest.bundleVersion || manifest.appVersion;
+  const installedCode = await getInstalledNativeVersionCode();
+  const needsApkInstall =
+    Capacitor.isNativePlatform() &&
+    typeof manifest.apkVersionCode === 'number' &&
+    manifest.apkVersionCode > installedCode;
   return {
-    hasUpdate: compareVersion(remoteVersion, KITCHEN_APP_VERSION) > 0,
+    hasUpdate: needsApkInstall || compareVersion(remoteVersion, KITCHEN_APP_VERSION) > 0,
+    needsApkInstall,
     remoteVersion,
     manifest,
   };
@@ -194,7 +254,41 @@ export async function applyKitchenUpdate(
   onProgress?: (p: KitchenDownloadProgress) => void
 ): Promise<{ updated: boolean; message: string }> {
   const remoteVer = manifest.bundleVersion || manifest.appVersion;
+  const installedCode = await getInstalledNativeVersionCode();
+  const needApk =
+    Capacitor.isNativePlatform() &&
+    typeof manifest.apkVersionCode === 'number' &&
+    manifest.apkVersionCode > installedCode;
+  const apkUrls = Array.isArray(manifest.androidDownloadUrls)
+    ? manifest.androidDownloadUrls
+    : manifest.androidDownloadUrl
+      ? [manifest.androidDownloadUrl]
+      : [];
+
+  if (needApk && Capacitor.isPluginAvailable('ApkUpdater') && typeof ApkUpdater.downloadAndInstall === 'function' && apkUrls.length > 0) {
+    let listener: PluginListenerHandle | null = null;
+    try {
+      if (onProgress) {
+        listener = await ApkUpdater.addListener('downloadProgress', onProgress);
+      }
+      const res = await ApkUpdater.downloadAndInstall({
+        urls: apkUrls,
+        fileName: `bingbing-kitchen-v${manifest.appVersion}.apk`,
+      });
+      return {
+        updated: false,
+        message:
+          res.status === 'need_permission'
+            ? '请允许安装未知来源应用后，再次点击「秒更」完成安装'
+            : `已下载 v${manifest.appVersion} 安装包，正在拉起系统安装…`,
+      };
+    } finally {
+      if (listener) await listener.remove();
+    }
+  }
+
   const urls = buildFastBundleUrls(manifest);
+  const deltaUrls = buildFastDeltaUrls(manifest);
 
   if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater') && urls.length > 0) {
     let listener: PluginListenerHandle | null = null;
@@ -204,6 +298,8 @@ export async function applyKitchenUpdate(
       }
       await ApkUpdater.downloadAndApplyWebBundle({
         urls,
+        deltaUrls: deltaUrls.length > 0 ? deltaUrls : undefined,
+        baseVersionCode: manifest.deltaBaseVersionCode || 0,
         bundleVersion: remoteVer,
       });
       return { updated: true, message: `已更新至 v${remoteVer}，即将自动刷新！` };
