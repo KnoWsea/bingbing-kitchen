@@ -124,8 +124,8 @@
   <div class="card">
     <img class="logo" src="./app/icon-192.png?v=2" alt="饼饼小厨房" />
     <h1>饼饼小厨房</h1>
-    <div class="sub-title">49 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
-    <div id="ver" class="pill">v1.3.14 · 支持免重装热更新</div>
+    <div class="sub-title">50 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
+    <div id="ver" class="pill">v1.3.15 · 支持免重装热更新</div>
 
     <div id="setupBadge" class="setup-badge">
       <div id="setupBadgeText">✅ 已附带家庭专属配置（免填 Token），下载安装或直接打开即可共享点单！</div>
@@ -226,7 +226,7 @@
 
       fetch('./version.json?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
         if (d.appVersion) {
-          document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 49 道私房菜 + 搞搞九月';
+          document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 50 道私房菜 + 搞搞九月';
         }
         if (d.androidDownloadUrl) {
           apkBtn.href = d.androidDownloadUrl;

@@ -232,7 +232,7 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
   <div class="card">
     <img class="logo" src="./app/icon-192.png?v=2" alt="饼饼小厨房" />
     <h1>饼饼小厨房</h1>
-    <div class="sub-title">49 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
+    <div class="sub-title">50 道手绘私房菜 · 搞搞帮厨 &amp; 九月试吃</div>
     <div id="ver" class="pill">v{version} · 支持免重装热更新</div>
 
     <div id="setupBadge" class="setup-badge">
@@ -334,7 +334,7 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
 
       fetch('./version.json?t=' + Date.now()).then(function (r) {{ return r.json(); }}).then(function (d) {{
         if (d.appVersion) {{
-          document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 49 道私房菜 + 搞搞九月';
+          document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 50 道私房菜 + 搞搞九月';
         }}
         if (d.androidDownloadUrl) {{
           apkBtn.href = d.androidDownloadUrl;
@@ -381,13 +381,13 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "全新「厨师团子」图标上线，与背诵、影院统一家族风格",
+        "releaseTitle": "素菜菜单上新：金黄香脆「土豆饼」上线（附暖阳手绘封面与家常做法）",
         "releaseNotes": [
-            "饼饼小厨房全端图标（Android 桌面图标 / iOS 与鸿蒙桌面版 / 下载站门户）升级为同系列奶油底白团子厨师造型（厨师帽 + 小木勺），与老丢丢背诵、四宝影院保持统一视觉家族风格",
-            "同步发布 Android v1.3.14 安装包，安卓端直接覆盖安装即可刷新桌面新图标（数据完全保留）",
+            "素菜分类新增第 50 道私房菜「土豆饼」（外酥里糯、葱香焦脆），配套绘制同款暖阳手绘封面图与完整家常做法步骤",
+            "纯 OTA 免重装极速热更新，手机端更新后自动出现在「素」菜单中，可直接点单与查看做法",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "dishCount": 49,
+        "dishCount": 50,
     }
     with open(os.path.join(DOCS_DIR, "version.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
