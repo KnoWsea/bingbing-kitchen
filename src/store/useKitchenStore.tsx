@@ -2,6 +2,16 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { DEFAULT_DISHES } from '../data/menu';
 import { DEFAULT_DISH_RECIPES } from '../data/recipes';
 import {
+  loadKitchenAuthConfig,
+  loadKitchenAuthSession,
+  loginKitchenAccount,
+  parseKitchenAuthInput,
+  registerKitchenAccount,
+  saveKitchenAuthConfig,
+  saveKitchenAuthSession,
+  verifyAndResolveKitchenAuth,
+} from '../engine/accountAuthService';
+import {
   decodeKitchenInviteCode,
   extractInviteFromLocation,
 } from '../engine/notifyService';
@@ -28,6 +38,8 @@ import type {
   Dish,
   DishCategory,
   DishRecipe,
+  KitchenAuthConfig,
+  KitchenAuthSession,
   KitchenCloudState,
   KitchenOrder,
   OrderDishSnapshot,
@@ -81,6 +93,12 @@ interface KitchenContextValue {
   cart: CartItem[];
   cartCount: number;
   prefs: AppPreferences;
+  authConfig: KitchenAuthConfig | null;
+  authSession: KitchenAuthSession | null;
+  activateAuthByInput: (raw: string) => Promise<KitchenAuthConfig>;
+  loginAccount: (username: string, password: string, overrideTokenInput?: string) => Promise<void>;
+  registerAccount: (username: string, password: string, overrideTokenInput?: string) => Promise<void>;
+  logoutAccount: () => void;
   syncConfig: CloudSyncConfig | null;
   syncing: boolean;
   lastSyncedAt: number | null;
@@ -159,6 +177,10 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [syncConfig, setSyncConfig] = useState<CloudSyncConfig | null>(() =>
     readJson<CloudSyncConfig | null>(LS_KEYS.SYNC_CFG, null)
   );
+  const [authConfig, setAuthConfig] = useState<KitchenAuthConfig | null>(() => loadKitchenAuthConfig());
+  const authCfgRef = useRef<KitchenAuthConfig | null>(authConfig);
+  authCfgRef.current = authConfig;
+  const [authSession, setAuthSession] = useState<KitchenAuthSession | null>(() => loadKitchenAuthSession());
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [toastMessage, setToastMessage] = useState('');
@@ -918,6 +940,106 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [persistState, showToast]
   );
 
+  // 若老设备原本已绑定过小厨房云订单 Token，首次升级门禁时自动复用并校验，免家人重新找 Token
+  useEffect(() => {
+    if (authConfig || !syncConfig?.token) return;
+    let alive = true;
+    void verifyAndResolveKitchenAuth({
+      token: syncConfig.token,
+      orderRepoHint: syncConfig.repo,
+    })
+      .then((resolved) => {
+        if (!alive) return;
+        saveKitchenAuthConfig(resolved.authConfig);
+        authCfgRef.current = resolved.authConfig;
+        setAuthConfig(resolved.authConfig);
+      })
+      .catch(() => {
+        // 原 Token 无效时由门禁页引导重新输入
+      });
+    return () => {
+      alive = false;
+    };
+  }, [authConfig, syncConfig]);
+
+  const activateAuthByInput = useCallback(
+    async (raw: string): Promise<KitchenAuthConfig> => {
+      const parsed = parseKitchenAuthInput(raw);
+      if (!parsed) {
+        throw new Error('未能识别邀请链接或 Token，请粘贴 BBK1/LDD1/JYC1 链接或 GitHub Token');
+      }
+      const { authConfig: resolvedAuth, orderSyncConfig } = await verifyAndResolveKitchenAuth(parsed);
+      saveKitchenAuthConfig(resolvedAuth);
+      authCfgRef.current = resolvedAuth;
+      setAuthConfig(resolvedAuth);
+
+      if (orderSyncConfig) {
+        setSyncConfig(orderSyncConfig);
+        writeJson(LS_KEYS.SYNC_CFG, orderSyncConfig);
+        try {
+          const { state: remote } = await fetchKitchenCloudState(orderSyncConfig);
+          const merged = mergeCloudStates(cloudStateRef.current, remote);
+          persistState(merged);
+          setLastSyncedAt(Date.now());
+        } catch {
+          // ignore initial sync failure
+        }
+      }
+      return resolvedAuth;
+    },
+    [persistState]
+  );
+
+  const loginAccount = useCallback(
+    async (username: string, password: string, overrideTokenInput?: string) => {
+      const cfg = overrideTokenInput
+        ? await activateAuthByInput(overrideTokenInput)
+        : authCfgRef.current;
+      if (!cfg) {
+        throw new Error('请先粘贴家庭 Token 或邀请链接激活');
+      }
+      const session = await loginKitchenAccount(cfg, username, password);
+      saveKitchenAuthSession(session);
+      setAuthSession(session);
+      setPrefs((prev) => {
+        if (prev.dinerName?.trim()) return prev;
+        const next = { ...prev, dinerName: session.username };
+        writeJson(LS_KEYS.PREFS, next);
+        return next;
+      });
+      showToast(`欢迎回来，${session.username}！`);
+    },
+    [activateAuthByInput, showToast]
+  );
+
+  const registerAccount = useCallback(
+    async (username: string, password: string, overrideTokenInput?: string) => {
+      const cfg = overrideTokenInput
+        ? await activateAuthByInput(overrideTokenInput)
+        : authCfgRef.current;
+      if (!cfg) {
+        throw new Error('请先粘贴家庭 Token 或邀请链接激活');
+      }
+      const session = await registerKitchenAccount(cfg, username, password);
+      saveKitchenAuthSession(session);
+      setAuthSession(session);
+      setPrefs((prev) => {
+        if (prev.dinerName?.trim()) return prev;
+        const next = { ...prev, dinerName: session.username };
+        writeJson(LS_KEYS.PREFS, next);
+        return next;
+      });
+      showToast(`账号「${session.username}」注册成功，欢迎进入饼饼小厨房！`);
+    },
+    [activateAuthByInput, showToast]
+  );
+
+  const logoutAccount = useCallback(() => {
+    saveKitchenAuthSession(null);
+    setAuthSession(null);
+    showToast('已退出登录');
+  }, [showToast]);
+
   const reorderFromOrder = useCallback(
     (order: KitchenOrder) => {
       const next: CartItem[] = order.items
@@ -938,6 +1060,12 @@ export const KitchenProvider: React.FC<{ children: React.ReactNode }> = ({ child
         cart,
         cartCount,
         prefs,
+        authConfig,
+        authSession,
+        activateAuthByInput,
+        loginAccount,
+        registerAccount,
+        logoutAccount,
         syncConfig,
         syncing,
         lastSyncedAt,

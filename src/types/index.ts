@@ -93,6 +93,19 @@ export interface CloudSyncConfig {
   token: string;
 }
 
+export interface KitchenAuthConfig {
+  authRepo: string;
+  token: string;
+  updatedAt: number;
+}
+
+export interface KitchenAuthSession {
+  username: string;
+  usernameKey: string;
+  authRepo: string;
+  loggedInAt: number;
+}
+
 export interface KitchenCloudState {
   version: number;
   updatedAt: number;

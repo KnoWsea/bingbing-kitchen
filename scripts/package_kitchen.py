@@ -448,10 +448,10 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "极速更新引擎上线：3 节点并发竞速 + 增量差量包 + 慢速自动切换",
+        "releaseTitle": "新增强制 Token 账号登录门禁（v1.3.17）",
         "releaseNotes": [
-            "升级手机端原生更新引擎：OTA 热更新支持 3 节点直连并发竞速、低速自动熔断切节点，并复用本地已有菜品图片",
-            "剔除更新包内 1.1 MB 无用大图，后续加新菜热更新体积从 2.81 MB 骤降至约 150 KB，1～2 秒极速完成（本次需覆盖安装一次 v1.3.16 新包启用新引擎）",
+            "新增全屏账号登录/注册门禁，无访客入口：必须持有家庭 Token 或邀请链接并通过验证后才能进入点菜与菜谱页面",
+            "自动互通「丢丢背诵」「四宝影院」家庭账号密码，已绑定过订单同步的设备免重填 Token，直接登录即可",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 50,

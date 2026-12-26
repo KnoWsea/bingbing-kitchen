@@ -4,8 +4,10 @@ import {
   Cloud,
   KeyRound,
   Link2,
+  LogOut,
   MessageCircle,
   RefreshCw,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
@@ -44,6 +46,8 @@ async function copyText(text: string): Promise<boolean> {
 export const SettingsPage: React.FC = () => {
   const {
     prefs,
+    authSession,
+    logoutAccount,
     syncConfig,
     updatePrefs,
     saveSyncConfig,
@@ -164,6 +168,33 @@ export const SettingsPage: React.FC = () => {
               : '检查更新'}
         </button>
       </header>
+
+      {/* 当前已登录家庭账号 */}
+      {authSession && (
+        <section className="bistro-card p-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EFFCF4] border border-[#CBEFD9] text-[#259164] shrink-0">
+              <UserCheck className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-[#3D261C] truncate">
+                当前账号：{authSession.username}
+              </div>
+              <div className="text-[10px] font-bold text-[#8C705F] truncate">
+                已凭家庭 Token 认证 · {authSession.authRepo}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={logoutAccount}
+            className="bistro-btn-soft shrink-0 px-3 py-1.5 text-xs font-extrabold inline-flex items-center gap-1 text-[#C43E3A]"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            退出登录
+          </button>
+        </section>
+      )}
 
       {/* 点菜人（默认留空，由使用人自由填写） */}
       <section className="bistro-card p-3.5 space-y-2">
