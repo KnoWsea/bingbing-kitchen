@@ -125,17 +125,25 @@ function generateSalt(): string {
 }
 
 function hashPassword(password: string, salt: string): string {
-  let digest = sha256Hex(`${salt}:${password}:wenzhi-memo-v1`);
+  let acc = sha256Hex(`ldd-v1:${salt}:${password}`);
   for (let i = 0; i < 1500; i++) {
-    digest = sha256Hex(`${digest}:${salt}`);
+    acc = sha256Hex(`${acc}:${salt}:${i}`);
   }
-  return `ldd-v1:${digest}`;
+  return `v1:${acc}`;
 }
 
 function verifyPassword(password: string, salt: string, storedHash: string): boolean {
   if (!salt || !storedHash) return false;
-  if (storedHash.startsWith('ldd-v1:')) {
+  if (storedHash.startsWith('v1:')) {
     return hashPassword(password, salt) === storedHash;
+  }
+  // 兼容极少数测试阶段写入的旧版 ldd-v1 哈希
+  if (storedHash.startsWith('ldd-v1:')) {
+    let digest = sha256Hex(`${salt}:${password}:wenzhi-memo-v1`);
+    for (let i = 0; i < 1500; i++) {
+      digest = sha256Hex(`${digest}:${salt}`);
+    }
+    return `ldd-v1:${digest}` === storedHash;
   }
   return false;
 }
@@ -164,15 +172,14 @@ function fromBase64Url(b64: string): string {
 }
 
 export function normalizeUsername(raw: string): { display: string; key: string } {
-  const display = raw.trim().replace(/\s+/g, ' ');
-  if (!display || display.length < 1 || display.length > 20) {
-    throw new Error('用户名长度需在 1～20 个字符之间');
+  const display = raw.trim();
+  if (display.length < 2 || display.length > 20) {
+    throw new Error('用户名长度需为 2~20 个字符');
   }
-  const lower = display.toLowerCase();
-  if (/^[a-z0-9_-]{2,20}$/.test(lower)) {
-    return { display, key: lower };
+  if (!/^[\u4e00-\u9fa5A-Za-z0-9_-]+$/.test(display)) {
+    throw new Error('用户名仅支持中文、字母、数字、下划线或短横线');
   }
-  return { display, key: `u_${sha256Hex(lower).slice(0, 16)}` };
+  return { display, key: display.toLowerCase() };
 }
 
 export interface ParsedAuthTokenInput {

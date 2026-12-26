@@ -448,10 +448,9 @@ def sync_docs(version: str = "1.1.1", apk_version: str | None = None):
         ],
         "iosDownloadUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
         "appUrl": "https://knowsea.github.io/bingbing-kitchen/app/",
-        "releaseTitle": "新增强制 Token 账号登录门禁（v1.3.17）",
+        "releaseTitle": "修复三端账号密码互通校验（v1.3.18）",
         "releaseNotes": [
-            "新增全屏账号登录/注册门禁，无访客入口：必须持有家庭 Token 或邀请链接并通过验证后才能进入点菜与菜谱页面",
-            "自动互通「丢丢背诵」「四宝影院」家庭账号密码，已绑定过订单同步的设备免重填 Token，直接登录即可",
+            "对齐「丢丢背诵」与「四宝影院」的 v1 密码哈希与中文用户名规范，确保三端同一个账号密码 100% 互通登录",
         ],
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dishCount": 50,
